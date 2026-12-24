@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""No code from outside: reads Lake's manifest and `lakefile.toml`."""
+"""No code from outside: reads `cargo metadata`, Lake's manifest and `lakefile.toml`."""
 
 import json
 import pathlib
-import subprocess
 import sys
 import tomllib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+from rust_tools import ROOT, RUST, run
+
+# Which crate may use which. The test program holds a second decoder, so nothing uses it.
+MAY_USE = {
+    "lean-gz-stored": set(),
+    "lean-gz-test": {"lean-gz-stored"},
+}
 
 
 def problems():
+    # `--locked` fails if `Cargo.lock` is not what the manifests ask for.
+    data = json.loads(run(["cargo", "metadata", "--locked", "--format-version", "1"]))
+    for package in data["packages"]:
+        name = package["name"]
+        inside = pathlib.Path(package["manifest_path"]).is_relative_to(RUST)
+        if package["source"] is not None or not inside:
+            yield f"crate {name} comes from outside this repository"
+        elif name not in MAY_USE:
+            yield f"crate {name} is not in this gate's list"
+        else:
+            for used in {d["name"] for d in package["dependencies"]} - MAY_USE[name]:
+                yield f"crate {name} may not use {used}"
     manifest = json.loads((ROOT / "lake-manifest.json").read_text())
     for package in manifest["packages"]:
         yield f"Lean package {package['name']} comes from outside this repository"
     for required in tomllib.loads((ROOT / "lakefile.toml").read_text()).get("require", []):
         yield f"lakefile.toml requires {required.get('name')}"
-    # There are no crates yet. The change that adds the first one teaches this gate to read
-    # `cargo metadata`; until then it refuses what it cannot check.
-    listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*Cargo.toml", "*Cargo.lock"],
-        cwd=ROOT, check=True, capture_output=True, text=True,
-    ).stdout
-    for name in listed.splitlines():
-        yield f"{name}: this gate cannot read crates yet"
 
 
 def main():

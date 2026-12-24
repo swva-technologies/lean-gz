@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Breaks what each gate checks, in a copy of the tree, and expects the gate to fail."""
+"""Breaks what each gate checks, in a copy of the tree, and expects the gate to fail.
+
+With words after it, it tries only the faults whose names hold one of them.
+"""
 
 import pathlib
 import shutil
@@ -15,12 +18,23 @@ DEPENDENCIES = [sys.executable, "scripts/check_dependencies.py"]
 LEAN = ["lake", "build", "LeanGzAudit"]
 # As `check.sh` runs it, since a cached build does not see a file nothing imports.
 AUDIT = ["lake", "env", "lean", "lean/LeanGzAudit/Audit.lean"]
+COMPILED = ["lake", "build", "LeanGzAudit.Compiled"]
+UNSAFE = [sys.executable, "scripts/check_unsafe.py"]
+CORES = [sys.executable, "scripts/test_cores.py"]
+CARGO = ["cargo", "--config", "term.quiet=true"]
+FACE = [*CARGO, "build", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-stored"]
+REPLAY = [*CARGO, "run", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-test"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
 PROMISES = "lean/LeanGz/Promises.lean"
 KEPT = "lean/LeanGzAudit/Kept.lean"
 CONSISTENT = "lean/LeanGzAudit/Consistent.lean"
 INFLATE = "lean/LeanGz/Spec/Inflate.lean"
 GZIP = "lean/LeanGz/Spec/Gzip.lean"
+MEMORY = "lean/LeanGz/Core/Memory.lean"
+STORED = "lean/LeanGz/Core/Stored.lean"
+FACE_CALLS = "rust/lean-gz-stored/build.rs"
+FACE_CODE = "rust/lean-gz-stored/src/lib.rs"
+VECTORS = "rust/lean-gz-test/StoredVectors.lean"
 PLANTED = "lean/LeanGz/Spec/Planted.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
 DOC = "/-- Planted. -/\n"
@@ -46,6 +60,29 @@ def plant_spec(text, imported=True):
     return change
 
 
+def plant_core(text, signature="uint64_t(uint64_t)"):
+    """Adds an exported function to a core, and to the calls its Rust face links."""
+    def change(tree):
+        append(STORED, "namespace LeanGz.Core\n" + text + "end LeanGz.Core\n")(tree)
+        call = f'("lean_gz_planted", "(x: u64) -> u64", "{signature}"),'
+        replace(FACE_CALLS, "calls: &[", "calls: &[" + call)(tree)
+    return change
+
+
+def plant_crate(user, path, name, workspace):
+    """Makes a crate and lets another use it, and updates the lock file as its author would."""
+    def change(tree):
+        (tree / "rust" / path / "src").mkdir(parents=True)
+        (tree / "rust" / path / "src/lib.rs").write_text("")
+        (tree / "rust" / path / "Cargo.toml").write_text(f'[package]\nname = "{name}"\n{workspace}')
+        append(f"rust/{user}/Cargo.toml", f'\n[dependencies.{name}]\npath = "../{path}"\n')(tree)
+        subprocess.run(["cargo", "metadata", "--offline", "--format-version", "1"],
+                       cwd=tree / "rust", check=True, capture_output=True)
+    return change
+
+
+EXPORT = DOC + "@[export lean_gz_planted] "
+
 # What is planted, how, the gate, and what the gate must say.
 CASES = [
     ("a session link", append("README.md", "claude.ai/code/" + "session_0123\n"), HYGIENE, "private session"),
@@ -56,8 +93,12 @@ CASES = [
      DEPENDENCIES, "Lean package planted"),
     ("a required package", append("lakefile.toml", '[[require]]\nname = "planted"\n'),
      DEPENDENCIES, "requires planted"),
-    ("a crate the gate cannot read", lambda tree: (tree / "Cargo.toml").write_text(""),
-     DEPENDENCIES, "cannot read crates"),
+    ("a crate from outside", plant_crate("lean-gz-stored", "../planted", "planted", "[workspace]\n"),
+     DEPENDENCIES, "crate planted comes from outside"),
+    ("a crate used where it may not be",
+     lambda tree: (replace("rust/Cargo.toml", '"lean-gz-stored", ', '"lean-gz-other", "lean-gz-stored", ')(tree),
+                   plant_crate("lean-gz-stored", "lean-gz-other", "lean-gz-other", "")(tree)),
+     DEPENDENCIES, "crate lean-gz-stored may not use lean-gz-other"),
     ("an axiom", append(KEPT, DOC + "axiom planted : False\n"), LEAN, "is an axiom declaration"),
     ("an axiom under the consistency proofs", append(CONSISTENT, DOC + "axiom planted : False\n"),
      LEAN, "is an axiom declaration"),
@@ -81,6 +122,40 @@ CASES = [
     ("a wrong order of lengths", replace(INFLATE, "14, 1, 15]", "14, 15, 1]"), COMPARE, "UNEXPLAINED"),
     ("incomplete codes let through", replace(INFLATE, "Complete literals ∧", "used literals ≤ 2 ^ longestWord ∧"),
      COMPARE, "UNEXPLAINED"),
+    ("a core that recurses by itself",
+     append(STORED, EXPORT + "def planted (x : UInt64) : UInt64 :=\n"
+            "  if h : x = 0 then 0 else planted (x / 2) + 1\ntermination_by x.toNat\ndecreasing_by\n"
+            "  have : x.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e)\n"
+            "  simp only [UInt64.toNat_div, UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod]\n  omega\n"),
+     COMPILED, "recurses, but not by the shared loop"),
+    ("a core that allocates",
+     plant_core(EXPORT + "def planted (x : UInt64) : List UInt64 := [x]\n", "lean_object *(uint64_t)"),
+     FACE, "does not stand alone"),
+    ("a core with a constant",
+     plant_core(DOC + "def table : UInt64 := (List.range 9).foldl (fun a b => a * 3 + b.toUInt64) 1\n" +
+                EXPORT + "def planted (x : UInt64) : UInt64 := x + table\n"),
+     FACE, "writable data"),
+    ("a call of another type",
+     replace(FACE_CALLS, "*(uint64_t, uint64_t", "*(uint64_t, uint32_t"), FACE, "lean_gz_stored is not"),
+    ("a copy that goes too far", replace(STORED, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
+     FACE, "omega could not"),
+    ("an answer that is not the specification's",
+     replace(VECTORS, '.badStoredLength => "2 length"', '.badStoredLength => "2 type"'), REPLAY, "one differs"),
+    ("a store that does not do what the model says",
+     replace(MEMORY, "((uint8_t *)#5)[#6] = (uint8_t)#7", "((uint8_t *)#5)[#6] = (uint8_t)(#7 + 1)"),
+     REPLAY, "a wrong byte"),
+    ("a store past the end, on the target",
+     replace(MEMORY, "&v, 8); #4; })", "&v, 8); ((uint8_t *)#5)[#6 + 8] = 0; #4; })"),
+     CORES, "compiled from Lean: after"),
+    ("a call that takes too much stack",
+     replace(FACE_CODE, "let first = match", "core::hint::black_box(&mut [0u8; 1024]);\n        let first = match"),
+     CORES, "bytes of stack is too much"),
+    ("unsafe where it may not be",
+     append("rust/lean-gz-test/src/written.rs", "/// Planted.\n/// # Safety\n/// None.\npub(crate) unsafe fn planted() {}\n"),
+     UNSAFE, "lean-gz-test/src/written.rs: `unsafe` is not allowed here"),
+    ("a listed file with no unsafe",
+     replace("scripts/check_unsafe.py", "ALLOWED = {", 'ALLOWED = {"lean-gz-test/src/replay.rs",'),
+     UNSAFE, "the compiler sees no `unsafe`"),
     ("287 literal codes let through", replace(INFLATE, "≤ 286 then", "≤ 288 then"), COMPARE, "UNEXPLAINED"),
     ("a reserved flag let through", replace(GZIP, "32 ≤ flags", "64 ≤ flags"), COMPARE, "UNEXPLAINED"),
 ]
@@ -91,7 +166,7 @@ def run(case):
     _, change, gate, expected = case
     with tempfile.TemporaryDirectory() as directory:
         tree = pathlib.Path(directory) / "tree"
-        shutil.copytree(ROOT, tree, ignore=shutil.ignore_patterns(".git", "__pycache__"))
+        shutil.copytree(ROOT, tree, ignore=shutil.ignore_patterns(".git", "target", "__pycache__"))
         subprocess.run(["git", "init", "-q"], cwd=tree, check=True)
         change(tree)
         done = subprocess.run(gate, cwd=tree, capture_output=True, text=True)
@@ -102,13 +177,14 @@ def run(case):
 
 
 def main():
+    chosen = [case for case in CASES if not sys.argv[1:] or any(w in case[0] for w in sys.argv[1:])]
     failed = 0
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for case, missed in zip(CASES, pool.map(run, CASES)):
+        for case, missed in zip(chosen, pool.map(run, chosen)):
             failed += missed is not None
             print(f"MISSED  {case[0]}: {missed}" if missed else f"ok      {case[0]}")
-    print(f"gates: {len(CASES) - failed} of {len(CASES)} planted faults caught")
-    return 1 if failed else 0
+    print(f"gates: {len(chosen) - failed} of {len(chosen)} planted faults caught")
+    return 1 if failed or not chosen else 0
 
 
 if __name__ == "__main__":

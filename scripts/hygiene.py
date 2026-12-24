@@ -16,6 +16,7 @@ SESSION_LINK = re.compile(r"claude\.ai/code/session_[A-Za-z0-9]")
 VERSION_SITES = {
     "CLAUDE.md": r"^Lean 4\.28\.0, workspace version `([^`]+)`\.$",
     "README.md": r"^\| Version \| `([^`]+)` \|$",
+    "rust/Cargo.toml": r'^version = "([^"]+)"$',
 }
 
 

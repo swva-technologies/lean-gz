@@ -1,7 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (24 December 2026, version 0.1.0):** step 1 is in review. Nothing runs in a product yet.
+**Status (24 December 2026, version 0.2.0):** step 1 is merged and step 2, the stored-block
+pilot, is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -13,12 +14,20 @@ merged. A row uses only rows above it.
 | `lean/LeanGz/Spec/` | what the formats mean: definitions that run |
 | `lean/LeanGz/Promises.lean` | **start here:** every theorem, as a statement |
 | `lean/LeanGz/Theorems/` | proofs about the specification alone |
+| `lean/LeanGz/Core/` | the code that runs. `Memory.lean` holds the trusted loads and stores, and the one loop |
+| `lean/LeanGz/Refinement/` | proofs that a core does what its specification says. `Calls.lean` takes any decoder from one call to `Decoder.Keeps` |
 | `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
 | `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
+| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant or repeats other than by the one loop |
 | `lean/LeanGzAudit/Consistent.lean` | a proof that no list of promises contradicts itself |
 | `lean/LeanGzAudit/Examples.lean` | small runs, checked at build time |
 | `lean/Answers.lean` | prints the specification's answers for the tests |
 | `scripts/compare_zlib.py` | the specification against Python's `zlib` |
+| `rust/core-build/` | compiles a core and links it by itself |
+| `rust/lean-gz-stored/` | the pilot's Rust face |
+| `rust/lean-gz-test/` | the test program: replays the specification's answers and counts instructions |
+| `scripts/test_cores.py` | runs it under QEMU |
+| `docs/MEASUREMENTS.md` | the numbers |
 
 ## What is promised
 
@@ -33,6 +42,7 @@ merged. A row uses only rows above it.
 | 7. The specification means something | `Encoder.Promise` | **now** |
 | Not in the brief: each code word reads back as its symbol | `Codes.Promise` | step 4 |
 
+`Stored.Promise` is promises 1 to 5 for the pilot, and it is proved **now**: `LeanGz.Core.Stored.stored_keeps`.
 `Inflate.Promise` is `Decoder.Keeps` for the specification `inflate`, and `Gzip.Promise` is the
 same list for `gunzip`.
 
@@ -56,8 +66,10 @@ says something the brief did not spell out.
 
 ### The numbers in the work bound
 
+`Stored.budget` allows one round for each byte of input and one more for each call. That is proved.
+
 `Inflate.budget` and `Gzip.budget` allow `1024 * input + 4 * output + 8192` rounds. They are
-ceilings proposed from the design below, and nothing is measured yet.
+ceilings proposed from the design below, and nothing is proved or measured for them yet.
 
 - **A block's tables** take about 3,700 rounds in the worst case at one entry a round: about
   2,350 entries for literals and lengths with an 11-bit first table, 400 for distances, 128
@@ -92,18 +104,20 @@ return a pair, so one value has to stand for both.
 | 2.3 | The stored-block decoder in the best form, proved against the specification with the two compressed block types refused | it meets every field of `Decoder.Keeps` for that specification |
 | 2.4 | Measured on QEMU's Cortex-A76 beside the same algorithm in safe Rust, with word-sized copies | the maintainer has the numbers. **If no form meets the budget, stop and report** |
 
-The forms to try:
+**The result: form A,** at 1.00 times the Rust version on 1 MiB and at most 1.03 times on any
+input measured. Form B is over the proposed budget. See
+[`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decision D10.
+
+The forms that were tried:
 
 - **A. One value and a bare address.** One opaque value stands for both memories in the
   model, and is the work area's pointer in C. The output's address goes beside it as a separate
   argument, which the trusted load and store use. It stays in a register, so nothing is
   reloaded.
 - **B. A table of pointers.** One opaque value is a C pointer to a small table with a pointer to
-  each region. It is known to compile in place, but C reloads the pointers after each
-  byte that is stored.
+  each region. C reloads the pointers after each byte that is stored.
 - **C. One region.** The caller supplies the work area directly before the output, so one
-  pointer reaches both. Odo would have to give up some guest RAM or copy, so this is the
-  last resort.
+  pointer reaches both. Odo would have to give up some guest RAM or copy.
 
 ## Step 3. CRC-32
 
@@ -124,9 +138,10 @@ The forms to try:
 
 | Row | Work | Done when |
 |---|---|---|
-| 5.1 | One complete call: a 64-bit bit buffer, a table lookup for each symbol, word-sized copies | the fields of `Decoder.Keeps` hold for one call |
-| 5.2 | Bounded calls, with the state in the work area | `Inflate.Promise` is kept |
-| 5.3 | `lean-gz-inflate`, replay, mutated files from a fixed seed, and guard bytes around both memories | the host and the emulated target agree with the specification |
+| 5.1 | Loads of the output in the memory model, each with a proof that these calls wrote those bytes | `in_bounds` holds for a core that copies earlier output |
+| 5.2 | One complete call: a 64-bit bit buffer, a table lookup for each symbol, word-sized copies | the fields of `Decoder.Keeps` hold for one call |
+| 5.3 | Bounded calls, with the state in the work area | `Inflate.Promise` is kept |
+| 5.4 | `lean-gz-inflate` in place of the pilot, which goes with its specification and promise; replay, mutated files from a fixed seed, and guard bytes around both memories | the host and the emulated target agree with the specification |
 
 ## Step 6. Gzip
 
@@ -148,13 +163,24 @@ measurements; and everything trusted or unproved.
 
 ## What is trusted
 
-Today, of the specification and the statements:
+Of the specification and the statements:
 
 - Lean's kernel, and the axioms `propext`, `Classical.choice` and `Quot.sound`.
 - **That the specification says what the RFCs mean.** The evidence is review, the round trip
   and the comparison with zlib. The round trip covers stored blocks only, so for compressed
   blocks the evidence is the comparison.
 
-With the cores will come Lean's compiler, the C compiler, the Rust compiler and the linker; the
-few one-line loads and stores, and what an unaligned load assumes (normal memory, with
-the MMU on); and the `unsafe` calls in the Rust faces.
+Of the code that runs:
+
+- **The compilers:** Lean's, clang in Lean's toolchain, Rust's, and the linkers.
+- **The loads and stores in `lean/LeanGz/Core/Memory.lean`.** Each is one line of C beside a Lean
+  definition, and nothing proves that they agree. The evidence is review and the replay.
+- **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
+  MMU on. Odo must keep to that.
+- **The step from the C function to the model's one call.** The proofs are about
+  `LeanGz.Core.Stored.call` on Lean values. That a pointer to the caller's memory stands for such a
+  value is by the design of `Memory.lean`, and the audit of the compiled form is what holds it.
+- **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
+  The replay tests both.
+- **The instruction counts and the stack** are measured on the inputs in
+  [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md), not proved.
