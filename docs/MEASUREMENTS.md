@@ -72,6 +72,29 @@ same tables and the same round. Both give the specification's 4,992 answers.
   instructions a round, but hiding that takes a trusted line of assembly. A loop of the
   processor's CRC32 instructions takes about 0.34 a byte (decision D14).
 
+## Code tables
+
+The same machine and flags. The Rust version, in `rust/lean-gz-test/src/written_codes.rs`, has the same
+tables and the same steps. Both give the specification's 7,372 answers.
+
+| Work | Lean | Rust, unaligned | Lean / Rust | Rust, as the target asks |
+|---|---:|---:|---:|---:|
+| the tables of a code for code lengths | 1,303 | 2,151 | 0.61 | 2,205 |
+| the tables of the fixed codes | 18,619 | 23,532 | 0.79 | 23,640 |
+| the tables of codes with words of 3 to 15 bits | 18,033 | 22,913 | 0.79 | 23,021 |
+| 1,024 literals with words of at most 11 bits | 40,978 | 27,669 | 1.48 | 27,669 |
+| 1,024 literals with longer words | 67,602 | 57,365 | 1.18 | 57,365 |
+| 1,024 distances | 37,906 | 25,621 | 1.48 | 25,621 |
+
+- **A short lookup is over the budget of decision D16 when it is a call of its own,** at 1.48 times.
+  The budget is for the whole decoder, where a lookup is no call. The 13 instructions more are the second
+  call: the Rust face calls the core, while the Rust version is one function. In the machine code,
+  the core finds a short word in four instructions and the return, and the Rust version in three.
+  Step 5 has to show the ratio without the calls.
+- **Stack: 240 bytes** to build, 112 to look up, the Rust face and the function around it included.
+- **Code: 1,936 bytes,** with no data and no outside symbol.
+- **Work area: 24,320 bytes** for both codes and their lengths.
+
 ## Three ways to hold two memories
 
 The same decoder in the three forms of the plan, with the same flags. Forms B and C were built

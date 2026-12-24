@@ -25,7 +25,8 @@ OPTIONS = ["-smp", "1", "-icount", "shift=0", "-nodefaults", "-nographic",
 WANTED = ["compiled from Lean: 11010 answers agree", "written in Rust: 11010 answers agree",
           "library copy: 11010 answers agree", "empty blocks",
           "CRC-32, compiled from Lean: 4992 answers agree", "CRC-32, written in Rust: 4992 answers agree",
-          "CRC-32 of no bytes", "exit 0"]
+          "code tables, compiled from Lean: 7372 answers agree",
+          "code tables, written in Rust: 7372 answers agree", "CRC-32 of no bytes", "code tables, 1,024 distances", "exit 0"]
 
 
 def emulate(machine, directory, flags, features=()):

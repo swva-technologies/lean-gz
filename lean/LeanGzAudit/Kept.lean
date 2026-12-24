@@ -18,6 +18,9 @@ open LeanGz
 theorem encoder_round_trips : Encoder.Promise :=
   ⟨inflate_deflateStored, gunzip_gzipStored⟩
 
+/-- Each symbol's word reads back as that symbol. -/
+theorem codes_unambiguous : Codes.Promise := codes_keep
+
 /-- The CRC-32 that runs keeps its list. -/
 theorem crc32_core : Crc32.Promise crc32Checksum := crc32_keeps
 

@@ -11,6 +11,10 @@ numbers in decimal.
   limit and its answer.
 * `crc32`, for `src/crc32.rs`. A case is the input, how many pieces it comes in, and for each its
   length and the CRC-32 of all the bytes up to its end.
+* `codes`, for `src/codes.rs`. A case is the lengths of the words for literals, those for distances,
+  whether the specification accepts them, how many numbers there are to read, and for each the
+  number and what the specification reads from its 15 lowest bits in either code: 16 times the
+  symbol plus the bits used, or 0. Where there are no distances, it is a code for code lengths.
 -/
 
 open LeanGz
@@ -109,6 +113,77 @@ def checksums : StateM UInt64 String := do
   let pieces := (sizes.zip ends).map fun (size, last) => s!"{size} {(crc32 (input.take last)).toNat}"
   return s!"{hex input} {sizes.length} {" ".intercalate pieces}"
 
+/-- The lengths of a complete code with `count` words, in the order that they come up: it takes a word
+and puts two in its place, which are one bit longer. -/
+def split (longest count : Nat) : StateM UInt64 (List Nat) := do
+  let mut words := [0]
+  for _ in List.range (4 * count) do
+    if words.length < count then
+      -- Often the newest word, so that long ones come up.
+      let i ← if (← below 3) = 0 then pure 0 else below words.length
+      let n := words.getD i 0
+      if n < longest then words := (n + 1) :: (n + 1) :: words.eraseIdx i
+  return words
+
+/-- Code lengths for `size` symbols, of which about `count` have a word. Symbol `always` does. -/
+def codeLengths (longest size count always : Nat) : StateM UInt64 (List Nat) := do
+  let mut out := List.replicate size 0
+  let mut free := (List.range size).erase always
+  let mut next := always
+  for n in ← split longest count do
+    out := out.set next n
+    next := free.getD (← below free.length) 0
+    free := free.erase next
+  return out
+
+/-- Lengths as they are, or with one of them changed. -/
+def spoiled (lengths : List Nat) : StateM UInt64 (List Nat) := do
+  if (← below 6) = 0 then return lengths.set (← below lengths.length) (← below 16)
+  else return lengths
+
+/-- What `Code.read` says of the 15 lowest bits of a number, as an entry of the tables does. -/
+def entryOf (code : Code) (bits : UInt64) : Nat :=
+  let bits := (List.range 15).map bits.toNat.testBit
+  match code.read bits with
+  | .ok (symbol, rest) => 16 * symbol + (15 - rest.length)
+  | .error _ => 0
+
+/-- A pseudorandom number that often starts with a word of the code. -/
+def startOf (code : Code) : StateM UInt64 UInt64 := do
+  let r ← modifyGet next
+  match code[← below (code.length + 1)]? with
+  | none => return r
+  | some (word, _) => return (r <<< word.length.toUInt64) ||| UInt64.ofNat (numberOf word)
+
+/-- One case for code tables. -/
+def codeCase : StateM UInt64 String := do
+  let (literals, distances) ← if (← below 4) = 0 then
+      pure (← codeLengths 7 19 (2 + (← below 18)) (← below 19), [])
+    else
+      let size := 257 + (← below 32)
+      let count ← pick [2, 3, 2 + (← below 40), 2 + (← below 255), 256]
+      let size' := 1 + (← below 32)
+      let code ← match ← below 6 with
+        | 0 => pure (.replicate size' 0)
+        | 1 => pure ((List.replicate size' 0).set (← below size') 1)
+        | _ => codeLengths 15 size' (min size' (2 + (← below 31))) 0
+      pure (← codeLengths 15 size count 256, code)
+  let literals ← spoiled literals
+  let distances ← if distances.isEmpty then pure [] else spoiled distances
+  let good := if distances.isEmpty then decide (Complete literals)
+    else match codesOf literals distances with
+      | .ok _ => true
+      | .error _ => false
+  let (first, second) := (codeOf literals, codeOf distances)
+  let mut reads := []
+  if good then
+    for i in List.range 16 do
+      let bits ← startOf (if i % 2 = 0 || second.isEmpty then first else second)
+      reads := s!"{bits} {entryOf first bits} {entryOf second bits}" :: reads
+  let bytes := fun (l : List Nat) => hex (l.map Nat.toUInt8)
+  return s!"{bytes literals} {bytes distances} {if good then 1 else 0} {reads.length} \
+    {" ".intercalate reads}"
+
 /-- Prints some cases. -/
 def printAll (count : Nat) (one : StateM UInt64 String) : IO Unit := do
   IO.println count
@@ -122,4 +197,5 @@ def printAll (count : Nat) (one : StateM UInt64 String) : IO Unit := do
 def main : List String → IO UInt32
   | ["stored"] => do printAll 4000 one; return 0
   | ["crc32"] => do printAll 2000 checksums; return 0
-  | _ => do IO.eprintln "name a core: stored or crc32"; return 1
+  | ["codes"] => do printAll 300 codeCase; return 0
+  | _ => do IO.eprintln "name a core: stored, crc32 or codes"; return 1

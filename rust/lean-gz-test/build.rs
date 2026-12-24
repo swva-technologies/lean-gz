@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     lake(&root, &["build", "LeanGz.Promises"])?;
     let generator = generator.to_str().ok_or("the path is not UTF-8")?;
-    for core in ["stored", "crc32"] {
+    for core in ["stored", "crc32", "codes"] {
         let vectors = lake(&root, &["env", "lean", "--run", generator, core])?;
         fs::write(out.join(format!("{core}.vectors")), vectors)?;
     }

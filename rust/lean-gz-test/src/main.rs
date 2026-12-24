@@ -11,11 +11,13 @@
 
 #[cfg(target_os = "none")]
 mod bare_metal;
+mod codes;
 mod crc32;
 #[cfg(target_os = "none")]
 mod measure;
 mod replay;
 mod written;
+mod written_codes;
 mod written_crc32;
 
 use lean_gz_stored::{Answer, WORK_WORDS};
@@ -89,6 +91,7 @@ fn replay_all(out: &mut impl core::fmt::Write) -> bool {
         & replayed::<Written<false>>(out)
         & replayed::<Written<true>>(out)
         & crc32::replay_all(out)
+        & codes::replay_all(out)
 }
 
 #[cfg(not(target_os = "none"))]

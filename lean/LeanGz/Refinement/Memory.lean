@@ -38,6 +38,10 @@ variable {n c w : UInt64} (m : Mem n c w)
     (m.noteWork i h).before = m.before := rfl
 @[simp] theorem rounds_noteWork (i : UInt64) (h : i.toNat < w.toNat) :
     (m.noteWork i h).rounds = m.rounds := rfl
+/-- A load of the work area goes on with what the word holds. -/
+theorem withWork_eq {α : Type} (i : UInt64) (h : i.toNat < w.toNat)
+    (next : UInt64 → Mem n c w → α) :
+    m.withWork i h next = next (m.now.work i.toNat) (m.noteWork i h) := rfl
 @[simp] theorem now_tick : m.tick.now = m.now := rfl
 @[simp] theorem before_tick : m.tick.before = m.before := rfl
 @[simp] theorem rounds_tick : m.tick.rounds = m.rounds + 1 := rfl
