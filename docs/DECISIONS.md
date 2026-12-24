@@ -22,6 +22,7 @@ so. Numbers are never reused.
 | D13 | The build of a core, the audit of its compiled form, and the Rust gates are taken from lean-boot, which has the same owner and license | Default |
 | D14 | CRC-32 takes eight bytes a round, with eight tables that it computes in 8 KiB of the caller's memory | Default, measured |
 | D15 | A call that changes no memory gives back a word, typed as a `Reply` that no core can read | Default |
+| D16 | The finished decoder takes at most 1.25 times the instructions of the direct Rust version on a real arm64 kernel. Step 7 makes it a CI gate | Maintainer, 24 December 2026, after the pilot |
 
 ## D7: How bounds and work are stated
 

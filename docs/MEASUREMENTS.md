@@ -36,7 +36,7 @@ unaligned words too.
 | blocks of 7 bytes | 1,200,000 | 700,000 | 7,000,126 | 8,500,091 | 0.82 | 8,900,100 |
 | empty blocks | 500,000 | 0 | 3,600,126 | 5,300,091 | 0.68 | 5,700,100 |
 
-- **The main case is 0.38 instructions a byte.** The proposed budget is 1.25 times the Rust
+- **The main case is 0.38 instructions a byte.** The budget (decision D16) is 1.25 times the Rust
   version. The worst case here is 1.03 times.
 - **Rust's library copy is slower here:** 2,590,135 instructions in the first case, because the
   library's routine is built for this target, and makes only aligned loads.

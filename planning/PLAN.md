@@ -107,7 +107,7 @@ return a pair, so one value has to stand for both.
 | 2.4 | Measured on QEMU's Cortex-A76 beside the same algorithm in safe Rust, with word-sized copies | the maintainer has the numbers. **If no form meets the budget, stop and report** |
 
 **The result: form A,** at 1.00 times the Rust version on 1 MiB and at most 1.03 times on any
-input measured. Form B is over the proposed budget. See
+input measured. Form B is over the budget. See
 [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decision D10.
 
 The forms that were tried:
@@ -160,7 +160,7 @@ decisions D14 and D15.
 
 | Row | Work | Done when |
 |---|---|---|
-| 7.1 | Instructions for each output byte on a real kernel, stored-only, repetitive and incompressible inputs, and the worst case of the work bound | the budget the maintainer set after the pilot is a CI gate. The proposal is 1.25 times the direct Rust version on the kernel |
+| 7.1 | Instructions for each output byte on a real kernel, stored-only, repetitive and incompressible inputs, and the worst case of the work bound | a CI gate holds the kernel to the maintainer's budget: at most 1.25 times the direct Rust version (decision D16) |
 | 7.2 | Whether gzip needs the processor's CRC32 instructions, from the checksum's share of 7.1 | the maintainer has decided |
 | 7.3 | Hand-back to Odo | the list below is complete |
 
