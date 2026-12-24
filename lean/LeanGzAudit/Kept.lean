@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: MIT
+import LeanGz
+
+/-!
+# The promises that are kept
+
+One theorem for each list of promises in `LeanGz.Promises` that is proved: of the core that
+runs, or of the specification for the lists that are about it alone. A list appears
+here whole or not at all. The audit in `LeanGzAudit.Audit` counts them, and names those
+still open.
+-/
+
+namespace LeanGzAudit
+
+open LeanGz
+
+/-- What the simple encoder makes decodes to what it was given, in both formats. -/
+theorem encoder_round_trips : Encoder.Promise :=
+  ⟨inflate_deflateStored, gunzip_gzipStored⟩
+
+end LeanGzAudit

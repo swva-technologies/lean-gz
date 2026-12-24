@@ -1,0 +1,160 @@
+<!-- SPDX-License-Identifier: MIT -->
+# Plan
+
+**Status (24 December 2026, version 0.1.0):** step 1 is in review. Nothing runs in a product yet.
+
+Steps run in this order, each in its own pull request. A step starts when the one above is
+merged. A row uses only rows above it.
+
+## Where things are
+
+| Path | Holds |
+|---|---|
+| `lean/LeanGz/Spec/` | what the formats mean: definitions that run |
+| `lean/LeanGz/Promises.lean` | **start here:** every theorem, as a statement |
+| `lean/LeanGz/Theorems/` | proofs about the specification alone |
+| `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
+| `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
+| `lean/LeanGzAudit/Consistent.lean` | a proof that no list of promises contradicts itself |
+| `lean/LeanGzAudit/Examples.lean` | small runs, checked at build time |
+| `lean/Answers.lean` | prints the specification's answers for the tests |
+| `scripts/compare_zlib.py` | the specification against Python's `zlib` |
+
+## What is promised
+
+| Required | Promise | Proved |
+|---|---|---|
+| 1. Exact | `Decoder.Keeps.exact` | steps 5, 6 |
+| 2. In bounds | `Decoder.Keeps.in_bounds`, `changes_are_stores` | steps 5, 6 |
+| 3. Frame | `Decoder.Keeps.frame` | steps 5, 6 |
+| 4. Bounded work | `Decoder.Keeps.bounded`, `bounded_together` | steps 5, 6 |
+| 5. Resumable | `Decoder.Keeps.resumable` | steps 5, 6 |
+| 6. CRC | `Crc32.Promise` | step 3 |
+| 7. The specification means something | `Encoder.Promise` | **now** |
+| Not in the brief: each code word reads back as its symbol | `Codes.Promise` | step 4 |
+
+`Inflate.Promise` is `Decoder.Keeps` for the specification `inflate`, and `Gzip.Promise` is the
+same list for `gunzip`.
+
+## Conditions the statements carry
+
+None of the required statements looked false. These are the places where the exact statement
+says something the brief did not spell out.
+
+1. **Sizes are below 2^63 bytes.** No Rust slice is longer. A limit is any 64-bit number.
+2. **The caller keeps the memory still.** Between the calls for one input, nobody changes the
+   input, the output region or the work area. Before the first call they may hold anything.
+3. **After a refusal, nothing is said about bytes inside the output region.** Bytes outside
+   it are still unchanged.
+4. **The work bound is on a call, not on time.** A call that writes few bytes can still read
+   much input, because blocks can be empty. So the bound of one call includes the whole
+   input. Over all calls together the input is counted once.
+5. **Work is counted in rounds of loops.** What one round does is fixed code, so rounds times a
+   constant bound the instructions. The constant is measured, not proved.
+6. **The last limit matters.** With a limit equal to the capacity, one call always finishes.
+7. **`Crc32.Promise` needs prepared tables.** `update` returns no memory, so the tables stay good.
+
+### The numbers in the work bound
+
+`Inflate.budget` and `Gzip.budget` allow `1024 * input + 4 * output + 8192` rounds. They are
+ceilings proposed from the design below, and nothing is measured yet.
+
+- **A block's tables** take about 3,700 rounds in the worst case at one entry a round: about
+  2,350 entries for literals and lengths with an 11-bit first table, 400 for distances, 128
+  for the length code, and about 800 to read and sort 320 lengths. libdeflate uses tables of
+  that size.
+- **The cheapest accepted dynamic block** takes at least 35 bits by an argument that is easy to
+  prove, so 1,024 rounds a byte cover its tables. By our estimate the real minimum is about
+  90 bits, or some 330 rounds a byte. A smaller constant would need a longer proof.
+- **Each output byte** costs at most a symbol, a copy and a step of the checksum.
+- **The fixed part** covers the tables of a block that is refused, and the checksum's tables.
+
+Lowering a number later makes a promise stronger. Raising one needs the maintainer.
+
+## Step 1. Rules, specification and statements
+
+| Row | Work | Done when |
+|---|---|---|
+| 1.1 | `CLAUDE.md`, decisions, this plan | the maintainer has reviewed them |
+| 1.2 | The specification, compared with zlib | no unexplained difference |
+| 1.3 | Every theorem as a statement, a proof that each list can be met, and promise 7 | the audit reports them |
+| 1.4 | The audit, the gates, and a planted fault for each | `scripts/check.sh` passes |
+
+## Step 2. Pilot: stored blocks over the caller's memory
+
+It settles how a core changes two memories, before a decoder is written. Lean allocates to
+return a pair, so one value has to stand for both.
+
+| Row | Work | Done when |
+|---|---|---|
+| 2.1 | How a core is built, linked by itself and audited in its compiled form, as Cada does; the Rust workspace and its gates | a planted allocation, constant and free recursion are refused |
+| 2.2 | The forms below, each on the same stored-block loop | their instructions and machine code are in `docs/MEASUREMENTS.md` |
+| 2.3 | The stored-block decoder in the best form, proved against the specification with the two compressed block types refused | it meets every field of `Decoder.Keeps` for that specification |
+| 2.4 | Measured on QEMU's Cortex-A76 beside the same algorithm in safe Rust, with word-sized copies | the maintainer has the numbers. **If no form meets the budget, stop and report** |
+
+The forms to try:
+
+- **A. One value and a bare address.** One opaque value stands for both memories in the
+  model, and is the work area's pointer in C. The output's address goes beside it as a separate
+  argument, which the trusted load and store use. It stays in a register, so nothing is
+  reloaded.
+- **B. A table of pointers.** One opaque value is a C pointer to a small table with a pointer to
+  each region. It is known to compile in place, but C reloads the pointers after each
+  byte that is stored.
+- **C. One region.** The caller supplies the work area directly before the output, so one
+  pointer reaches both. Odo would have to give up some guest RAM or copy, so this is the
+  last resort.
+
+## Step 3. CRC-32
+
+| Row | Work | Done when |
+|---|---|---|
+| 3.1 | The core, with tables it builds in the caller's memory, several bytes a round | `Crc32.Promise` is kept |
+| 3.2 | `lean-gz-crc32`, replay and measurements | lean-boot can use it for partition tables |
+
+## Step 4. Code tables
+
+| Row | Work | Done when |
+|---|---|---|
+| 4.1 | `Codes.Promise` | kept |
+| 4.2 | The core that builds a lookup table from code lengths, or refuses them | it refuses what the specification refuses, and a lookup gives what `Code.read` gives, on every input |
+| 4.3 | A bound on its rounds | within the numbers above |
+
+## Step 5. Inflate, then bounded calls
+
+| Row | Work | Done when |
+|---|---|---|
+| 5.1 | One complete call: a 64-bit bit buffer, a table lookup for each symbol, word-sized copies | the fields of `Decoder.Keeps` hold for one call |
+| 5.2 | Bounded calls, with the state in the work area | `Inflate.Promise` is kept |
+| 5.3 | `lean-gz-inflate`, replay, mutated files from a fixed seed, and guard bytes around both memories | the host and the emulated target agree with the specification |
+
+## Step 6. Gzip
+
+| Row | Work | Done when |
+|---|---|---|
+| 6.1 | The header, the checksum kept up as bytes come out, the trailer | `Gzip.Promise` is kept |
+| 6.2 | `lean-gz` and the same tests; a real arm64 `Image.gz`, fetched by pinned URL and SHA-256 | it unpacks to what gzip gives |
+
+## Step 7. Measurements as gates, and the hand-back
+
+| Row | Work | Done when |
+|---|---|---|
+| 7.1 | Instructions for each output byte on a real kernel, stored-only, repetitive and incompressible inputs, and the worst case of the work bound | the budget the maintainer set after the pilot is a CI gate. The proposal is 1.25 times the direct Rust version on the kernel |
+| 7.2 | Hand-back to Odo | the list below is complete |
+
+**The hand-back:** one commit to pin, with the crate names and the Lake library name; the C ABI
+and the Rust API; the exact theorem names; the work area's size in bytes and the stack used; the
+measurements; and everything trusted or unproved.
+
+## What is trusted
+
+Today, of the specification and the statements:
+
+- Lean's kernel, and the axioms `propext`, `Classical.choice` and `Quot.sound`.
+- **That the specification says what the RFCs mean.** The evidence is review, the round trip
+  and the comparison with zlib. The round trip covers stored blocks only, so for compressed
+  blocks the evidence is the comparison.
+
+With the cores will come Lean's compiler, the C compiler, the Rust compiler and the linker; the
+few one-line loads and stores, and what an unaligned load assumes (normal memory, with
+the MMU on); and the `unsafe` calls in the Rust faces.
