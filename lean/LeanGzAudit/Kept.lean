@@ -18,4 +18,7 @@ open LeanGz
 theorem encoder_round_trips : Encoder.Promise :=
   ⟨inflate_deflateStored, gunzip_gzipStored⟩
 
+/-- The stored-block decoder that runs keeps its list. -/
+theorem stored_decoder : Stored.Promise storedDecoder := stored_keeps
+
 end LeanGzAudit

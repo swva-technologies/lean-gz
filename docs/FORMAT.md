@@ -54,3 +54,9 @@ that means:
 
 The brief names nine refusals. The specification has ten: `badStoredLength` is new, because a
 stored block's two lengths disagreeing is none of the nine.
+
+## The pilot reads a part of the format
+
+`inflateStored`, in `lean/LeanGz/Spec/Stored.lean`, is `inflate` with both compressed kinds of block
+refused as `badBlockType`. `inflateStored_eq` proves that they answer the same unless the stream
+reaches such a block. It goes with the pilot in step 5.

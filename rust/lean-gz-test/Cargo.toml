@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "lean-gz-test"
+description = "Test program for the linked cores. Never part of a product"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Links the bare-metal form where a Raspberry Pi 5 loads a program.
+raspberry-pi = []
+
+[dependencies]
+lean-gz-stored = { path = "../lean-gz-stored" }
+
+[lints]
+workspace = true

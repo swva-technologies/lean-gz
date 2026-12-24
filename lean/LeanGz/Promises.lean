@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Spec.Encode
+import LeanGz.Spec.Stored
 
 /-!
 # What Lean-gz promises
@@ -9,7 +10,7 @@ reading a proof. The names that end in `Promise` are the lists of promises; each
 list is one promise. `lean/LeanGzAudit/Kept.lean` lists what is proved so far, and the
 step of `planning/PLAN.md` that builds a core proves its list.
 
-**How to read it.** A core does not exist yet, so the statements take it as a parameter. The
+**How to read it.** Most cores do not exist yet, so the statements take them as a parameter. The
 specification they compare it with does: `inflate`, `gunzip` and `crc32` in
 `lean/LeanGz/Spec/`. Everything is in plain numbers, offsets and lengths, which are
 unbounded here. A core works on machine words, and proving that its words mean these
@@ -201,6 +202,14 @@ structure Decoder.Keeps (d : Decoder) (spec : Nat → List UInt8 → Result) (bu
     ∀ o ∈ (d.calls input capacity limits before).getLast?,
       o.answer = one.answer ∧
         ∀ w, o.answer.written = some w → ∀ p, p < w → o.after.output p = one.after.output p
+
+/-- The most work the stored-block decoder may do: a round for each byte of input, and one
+more for each call. -/
+def Stored.budget : Budget := ⟨1, 0, 1⟩
+
+/-- **The pilot.** What the core for a stream of stored blocks promises. It goes when the
+inflate core replaces the pilot. -/
+def Stored.Promise (d : Decoder) : Prop := d.Keeps inflateStored Stored.budget
 
 /-- The most work the inflate core may do. `planning/PLAN.md` derives the numbers from the
 design of the tables. -/

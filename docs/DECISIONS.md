@@ -16,6 +16,10 @@ so. Numbers are never reused.
 | D7 | Bounds and work are promised about a record that the Lean model keeps of each load, store and round | Default |
 | D8 | "More" is answered exactly when the limit is reached and another byte is due | Default |
 | D9 | One script, `scripts/check.sh`, is everything CI runs | Default |
+| D10 | A core gets one opaque value for both memories, the work area's address, and the output's address beside it (form A) | Default, measured |
+| D11 | A load takes a proof that the record already holds it | Default |
+| D12 | Cores are compiled with unaligned loads allowed and tuned for the Cortex-A76 | Default |
+| D13 | The build of a core, the audit of its compiled form, and the Rust gates are taken from lean-boot, which has the same owner and license | Default |
 
 ## D7: How bounds and work are stated
 
@@ -27,8 +31,8 @@ the rounds of its loops.
 They are honest only if a core cannot leave them out. So every load and store goes through the
 few trusted functions, which add to the list, and every loop is one shared function, which adds
 to the count. An audit refuses a core that reaches memory or repeats in any other way. The
-method for loops is lean-boot's D7. The record of loads is new here, and the pilot tests
-whether it can be kept without cost.
+method for loops is lean-boot's D7. The record of loads is new here. The
+pilot showed that it can be kept without cost (D11).
 
 The specification also says what a call changed, so a store that left no record would break
 `changes_are_stores`. A load that left none is what the audit is for.
@@ -40,3 +44,29 @@ the specification has another byte after them. So the answer to any sequence of 
 fixed, which makes `resumable` provable, and a caller that allows at least one byte a call
 needs no more calls than there are bytes, or one if there are none. When the input ends or is refused after the
 last allowed byte, that call says so.
+
+## D10: How a core changes two memories
+
+Lean allocates to return a pair, so one value has to stand for both the output and the work area.
+We measured three ways on the stored-block decoder ([`MEASUREMENTS.md`](MEASUREMENTS.md)). In the
+chosen one the value is the work area's address, and the output's address is a separate argument
+that only the stores into the output use. Both stay in registers. A table of two pointers cost
+1.58 times the Rust version, because C reloads the pointers after each store. Placing the output
+right after the work area saves at most 8% more, and would cost Odo guest RAM or a copy.
+
+## D11: How a load gets on the record
+
+A store returns the memory, so it adds itself to the record. A load returns only a word. Returning
+the memory too would allocate. So a load takes a proof that the newest entry of the record is that very
+load, and the entry is added just before by a function that compiles to nothing. A core that
+loads without recording does not type-check. The memory value also carries the proofs that every
+entry is inside its region and that every change was stored, so `in_bounds` and
+`changes_are_stores` hold for any core by construction.
+
+## D12: Compiler flags
+
+`-munaligned-access` lets a core move eight bytes at any address, which needs normal memory with the
+MMU on. Odo must give a core only such memory. The Rust version that may not do this takes eight
+times the instructions on the same copy.
+`-mtune=cortex-a76` makes clang unroll the copy. It allows no instruction that another AArch64
+processor lacks.
