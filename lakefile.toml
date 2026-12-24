@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+name = "LeanGz"
+version = "0.1.0"
+defaultTargets = ["LeanGz", "LeanGzAudit", "answers"]
+srcDir = "lean"
+
+# The specification, the promises, and later each core and its proof.
+[[lean_lib]]
+name = "LeanGz"
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }
+
+# Building this library checks the one above.
+[[lean_lib]]
+name = "LeanGzAudit"
+roots = ["LeanGzAudit.Audit", "LeanGzAudit.Consistent", "LeanGzAudit.Examples", "LeanGzAudit.Kept"]
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }
+
+# Prints the specification's answers, for `scripts/compare_zlib.py`.
+[[lean_exe]]
+name = "answers"
+root = "Answers"
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }
