@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+name = "RustCopyTrial"
+defaultTargets = ["Aeneas", "Translated", "Proof"]
+
+# Our own meaning of the Rust operations that the translation uses. It stands in for the
+# library that comes with Aeneas, under the same name, so that the translation is unchanged.
+[[lean_lib]]
+name = "Aeneas"
+leanOptions = { autoImplicit = false, warningAsError = true, linter.missingDocs = true }
+
+# What Aeneas wrote from `trial/rust-copy`, as it wrote it.
+[[lean_lib]]
+name = "Translated"
+
+[[lean_lib]]
+name = "Proof"
+leanOptions = { autoImplicit = false, warningAsError = true, linter.missingDocs = true }

@@ -27,15 +27,20 @@ fn by_library(to: &mut [u8], from: &[u8]) {
     }
 }
 
+/// Copies with the routine of the Aeneas trial, which is proved.
+fn by_proved(to: &mut [u8], from: &[u8]) {
+    rust_copy::copy(from, to, 0, 0, from.len());
+}
+
 /// One input on its way to being decoded, like the linked core's face.
-pub(crate) struct Decoder<'a, const LIBRARY: bool> {
+pub(crate) struct Decoder<'a, const COPY: u8> {
     input: &'a [u8],
     output: &'a mut [u8],
     work: &'a mut [u64; WORK_WORDS],
     last: Option<Answer>,
 }
 
-impl<'a, const LIBRARY: bool> Calls<'a> for Decoder<'a, LIBRARY> {
+impl<'a, const COPY: u8> Calls<'a> for Decoder<'a, COPY> {
     fn new(input: &'a [u8], output: &'a mut [u8], work: &'a mut [u64; WORK_WORDS]) -> Self {
         Self {
             input,
@@ -51,7 +56,7 @@ impl<'a, const LIBRARY: bool> Calls<'a> for Decoder<'a, LIBRARY> {
             Some(Answer::More { .. }) => false,
             Some(ended) => return ended,
         };
-        let answer = decode::<LIBRARY>(first, self.input, self.output, limit, self.work);
+        let answer = decode::<COPY>(first, self.input, self.output, limit, self.work);
         self.last = Some(answer);
         answer
     }
@@ -68,14 +73,18 @@ struct State {
 
 /// One call. It goes on from the work area unless it is the first for an input.
 #[inline(never)]
-fn decode<const LIBRARY: bool>(
+fn decode<const COPY: u8>(
     first: bool,
     input: &[u8],
     output: &mut [u8],
     limit: u64,
     work: &mut [u64; WORK_WORDS],
 ) -> Answer {
-    let copy: Copy = if LIBRARY { by_library } else { by_words };
+    let copy: Copy = match COPY {
+        0 => by_words,
+        1 => by_library,
+        _ => by_proved,
+    };
     let mut state = State {
         used: 0,
         written: 0,

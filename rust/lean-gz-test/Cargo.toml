@@ -14,6 +14,9 @@ raspberry-pi = []
 
 [dependencies]
 lean-gz-stored = { path = "../lean-gz-stored" }
+# The Aeneas trial.
+rust-copy = { path = "../../trial/rust-copy" }
+rust-stored = { path = "../../trial/rust-stored" }
 
 [lints]
 workspace = true

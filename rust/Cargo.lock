@@ -11,4 +11,17 @@ name = "lean-gz-test"
 version = "0.2.0"
 dependencies = [
  "lean-gz-stored",
+ "rust-copy",
+ "rust-stored",
+]
+
+[[package]]
+name = "rust-copy"
+version = "0.0.0"
+
+[[package]]
+name = "rust-stored"
+version = "0.0.0"
+dependencies = [
+ "rust-copy",
 ]

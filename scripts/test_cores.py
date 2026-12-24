@@ -23,7 +23,8 @@ VIRT = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a76", "-m", "256M"]
 OPTIONS = ["-smp", "1", "-icount", "shift=0", "-nodefaults", "-nographic",
            "-semihosting-config", "enable=on,target=native", "-kernel"]
 WANTED = ["compiled from Lean: 11010 answers agree", "written in Rust: 11010 answers agree",
-          "library copy: 11010 answers agree", "empty blocks", "exit 0"]
+          "library copy: 11010 answers agree",
+          "proved copy: 11010 answers agree", "Aeneas trial: 11010 answers agree", "empty blocks", "exit 0"]
 
 
 def emulate(machine, directory, flags, features=()):

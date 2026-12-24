@@ -7,7 +7,7 @@ use core::hint::black_box;
 use lean_gz_stored::{Answer, WORK_WORDS};
 
 use crate::bare_metal::{INPUT, OUTPUT, retired, stack_of, with_memory};
-use crate::{Calls, Decoder, Linked, Written};
+use crate::{Calls, Decoder, Linked, Trial, Written};
 
 /// The most stack that a call may take, its Rust face and the function around it included.
 const STACK: usize = 512;
@@ -43,12 +43,15 @@ fn measure_one(
     let input = fill(input, size, blocks)?;
     let output = output.get_mut(..usize::from(size).checked_mul(blocks)?)?;
     let (lean, stack) = count::<Linked>(input, output, limit)?;
-    let (rust, _) = count::<Written<false>>(input, output, limit)?;
-    let (library, _) = count::<Written<true>>(input, output, limit)?;
+    let (rust, _) = count::<Written<0>>(input, output, limit)?;
+    let (library, _) = count::<Written<1>>(input, output, limit)?;
+    let (proved, _) = count::<Written<2>>(input, output, limit)?;
+    let (trial, trial_stack) = count::<Trial>(input, output, limit)?;
     writeln!(
         out,
         "{name}: {} bytes in, {} out; instructions {lean} compiled from Lean, {rust} written \
-         in Rust, {library} with the library's copy; {stack} bytes of stack",
+         in Rust, {library} with the library's copy, {proved} with the proved copy, {trial} in \
+         the Aeneas trial; {stack} bytes of stack, {trial_stack} in the trial",
         input.len(),
         output.len()
     )

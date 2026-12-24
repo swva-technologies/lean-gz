@@ -14,6 +14,7 @@ mod bare_metal;
 #[cfg(target_os = "none")]
 mod measure;
 mod replay;
+mod trial;
 mod written;
 
 use lean_gz_stored::{Answer, WORK_WORDS};
@@ -52,16 +53,25 @@ impl<'a> Calls<'a> for lean_gz_stored::Decoder<'a> {
     }
 }
 
-/// The one written in Rust, which copies as the core does or with the library's routine.
-struct Written<const LIBRARY: bool>;
+/// The one written in Rust. It copies as the core does (0), with the library's routine (1) or
+/// with the proved one of the Aeneas trial (2).
+struct Written<const COPY: u8>;
 
-impl<const LIBRARY: bool> Decoder for Written<LIBRARY> {
-    const NAME: &str = if LIBRARY {
-        "written in Rust, library copy"
-    } else {
-        "written in Rust"
+impl<const COPY: u8> Decoder for Written<COPY> {
+    const NAME: &str = match COPY {
+        0 => "written in Rust",
+        1 => "written in Rust, library copy",
+        _ => "written in Rust, proved copy",
     };
-    type Calls<'a> = written::Decoder<'a, LIBRARY>;
+    type Calls<'a> = written::Decoder<'a, COPY>;
+}
+
+/// The decoder of the Aeneas trial, around the proved copy.
+struct Trial;
+
+impl Decoder for Trial {
+    const NAME: &str = "Aeneas trial";
+    type Calls<'a> = trial::Decoder<'a>;
 }
 
 /// Replays with one decoder, and says how that went.
@@ -83,7 +93,11 @@ fn replayed<D: Decoder>(out: &mut impl core::fmt::Write) -> bool {
 
 /// Replays with every decoder.
 fn replay_all(out: &mut impl core::fmt::Write) -> bool {
-    replayed::<Linked>(out) & replayed::<Written<false>>(out) & replayed::<Written<true>>(out)
+    replayed::<Linked>(out)
+        & replayed::<Written<0>>(out)
+        & replayed::<Written<1>>(out)
+        & replayed::<Written<2>>(out)
+        & replayed::<Trial>(out)
 }
 
 #[cfg(not(target_os = "none"))]
