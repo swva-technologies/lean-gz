@@ -60,6 +60,8 @@ Instructions, not times. Same inputs, machine and method as
   The first version took 1,260,099 instructions for blocks of 64 bytes. Writing the slices
   differently removed some checks.
 - **Stack:** 256 bytes, against 376.
+- **Raspberry Pi 5.** Every count was the same on the emulated board of `rpi5_machine`, at commit
+  `7128b02`.
 - **Not measured:** the table lookups of a compressed block, where checks would matter most.
 
 ### Proof effort
@@ -119,5 +121,4 @@ scripts/test_cores.py        # the instruction counts
 
 Aeneas is release `nightly-2026.12.24-e70d34e`, with Charon `bea3fcc2` inside it.
 `translate.sh` checks its SHA-256. On this branch `scripts/check.sh` fails: its gates refuse the
-trial's crates, as they should, and the files that
-tools write have no license line.
+trial's crates, as they should, and files that tools write have no license line.
