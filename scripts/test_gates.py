@@ -18,11 +18,13 @@ DEPENDENCIES = [sys.executable, "scripts/check_dependencies.py"]
 LEAN = ["lake", "build", "LeanGzAudit"]
 # As `check.sh` runs it, since a cached build does not see a file nothing imports.
 AUDIT = ["lake", "env", "lean", "lean/LeanGzAudit/Audit.lean"]
+EXAMPLES = ["lake", "build", "LeanGzAudit.Examples"]
 COMPILED = ["lake", "build", "LeanGzAudit.Compiled"]
 UNSAFE = [sys.executable, "scripts/check_unsafe.py"]
 CORES = [sys.executable, "scripts/test_cores.py"]
 CARGO = ["cargo", "--config", "term.quiet=true"]
 FACE = [*CARGO, "build", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-stored"]
+FACE_CRC32 = [*FACE[:-1], "lean-gz-crc32"]
 REPLAY = [*CARGO, "run", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-test"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
 PROMISES = "lean/LeanGz/Promises.lean"
@@ -32,9 +34,11 @@ INFLATE = "lean/LeanGz/Spec/Inflate.lean"
 GZIP = "lean/LeanGz/Spec/Gzip.lean"
 MEMORY = "lean/LeanGz/Core/Memory.lean"
 STORED = "lean/LeanGz/Core/Stored.lean"
+CRC32 = "lean/LeanGz/Core/Crc32.lean"
 FACE_CALLS = "rust/lean-gz-stored/build.rs"
 FACE_CODE = "rust/lean-gz-stored/src/lib.rs"
-VECTORS = "rust/lean-gz-test/StoredVectors.lean"
+CRC32_CODE = "rust/lean-gz-crc32/src/lib.rs"
+VECTORS = "rust/lean-gz-test/Vectors.lean"
 PLANTED = "lean/LeanGz/Spec/Planted.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
 DOC = "/-- Planted. -/\n"
@@ -117,7 +121,8 @@ CASES = [
     ("a specification that rests on a proof", plant_spec("import LeanGz.Theorems.Capacity\n"),
      LEAN, "from a layer it may not"),
     ("no docstring", append(PROMISES, "def LeanGz.planted : Nat := 0\n"), LEAN, "missing doc"),
-    ("a wrong polynomial", replace("lean/LeanGz/Spec/Crc32.lean", "0xedb88320", "0xedb88321"), LEAN, "crc32"),
+    ("a wrong polynomial", replace("lean/LeanGz/Spec/Crc32.lean", "0xedb88320", "0xedb88321"),
+     EXAMPLES, "Examples.lean"),
     ("a wrong distance", replace(INFLATE, "(1537, 9)", "(1536, 9)"), COMPARE, "UNEXPLAINED"),
     ("a wrong order of lengths", replace(INFLATE, "14, 1, 15]", "14, 15, 1]"), COMPARE, "UNEXPLAINED"),
     ("incomplete codes let through", replace(INFLATE, "Complete literals ∧", "used literals ≤ 2 ^ longestWord ∧"),
@@ -139,6 +144,15 @@ CASES = [
      replace(FACE_CALLS, "*(uint64_t, uint64_t", "*(uint64_t, uint32_t"), FACE, "lean_gz_stored is not"),
     ("a copy that goes too far", replace(STORED, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
      FACE, "omega could not"),
+    ("a core with a wrong polynomial", replace(CRC32, "0xedb88320", "0xedb88321"),
+     FACE_CRC32, "Refinement/Crc32.lean"),
+    ("a lookup outside the tables", replace(CRC32, "lookup m 768 x", "lookup m 1024 x"),
+     FACE_CRC32, "Core/Crc32.lean"),
+    ("a checksum given back wrongly", replace(MEMORY, "(uintptr_t)#5)", "(uintptr_t)(#5 + 1))"),
+     REPLAY, "CRC-32, compiled from Lean: after 0 answers, one differs"),
+    ("tables one word too far",
+     replace(CRC32_CODE, "prepare(work.as_mut_ptr())", "prepare(work.as_mut_ptr().add(1))"),
+     REPLAY, "a store outside the tables"),
     ("an answer that is not the specification's",
      replace(VECTORS, '.badStoredLength => "2 length"', '.badStoredLength => "2 type"'), REPLAY, "one differs"),
     ("a store that does not do what the model says",

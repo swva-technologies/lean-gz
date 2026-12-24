@@ -9,10 +9,11 @@ import tomllib
 
 from rust_tools import ROOT, RUST, run
 
-# Which crate may use which. The test program holds a second decoder, so nothing uses it.
+# Which crate may use which. The test program holds second versions of the cores, so nothing uses it.
 MAY_USE = {
+    "lean-gz-crc32": set(),
     "lean-gz-stored": set(),
-    "lean-gz-test": {"lean-gz-stored"},
+    "lean-gz-test": {"lean-gz-crc32", "lean-gz-stored"},
 }
 
 

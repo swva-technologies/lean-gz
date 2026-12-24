@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Runs the test program under QEMU: the cores against their specifications, on the target.
 
-It also prints how many instructions a decoder takes, beside the same algorithm in Rust. The
+It also prints how many instructions a core takes, beside the same algorithm in Rust. The
 Rust is built twice: as the target asks, which forbids unaligned loads, and with them allowed,
 as they are in the core. `docs/MEASUREMENTS.md` explains the numbers.
 
@@ -23,7 +23,9 @@ VIRT = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a76", "-m", "256M"]
 OPTIONS = ["-smp", "1", "-icount", "shift=0", "-nodefaults", "-nographic",
            "-semihosting-config", "enable=on,target=native", "-kernel"]
 WANTED = ["compiled from Lean: 11010 answers agree", "written in Rust: 11010 answers agree",
-          "library copy: 11010 answers agree", "empty blocks", "exit 0"]
+          "library copy: 11010 answers agree", "empty blocks",
+          "CRC-32, compiled from Lean: 4992 answers agree", "CRC-32, written in Rust: 4992 answers agree",
+          "CRC-32 of no bytes", "exit 0"]
 
 
 def emulate(machine, directory, flags, features=()):

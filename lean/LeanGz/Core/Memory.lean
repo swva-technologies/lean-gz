@@ -21,6 +21,9 @@ definition beside it says. These facts make them right.
   Lean's compiler shares a value by changing its reference count. The audit of the compiled
   form refuses that, and a core that did it would not link.
 * **One output.** A core cannot make an `Output`, only pass on the one it was given.
+* **A word in place of an address.** A call that changes no memory gives back a `Reply`: a word
+  in the compiled code, and the word with the memory's record in the model. A core cannot read
+  one, only return it.
 * **Unaligned words.** An eight-byte load or store at any address assumes a little-endian
   machine and, on AArch64, normal memory with the MMU on.
 
@@ -78,6 +81,14 @@ structure Mem (n c w : UInt64) where
   inside : ∀ a ∈ log, a.Inside n.toNat c.toNat w.toNat
   /-- What changed is on the list. -/
   honest : Honest before now log
+
+/-- What a call gives back that returns a word and no memory. In the compiled code, that word,
+in place of an address. The memory is there in the model only, for its record. -/
+structure Reply (n c w : UInt64) where
+  /-- The word. -/
+  value : UInt64
+  /-- The memory when the call ended. -/
+  mem : Mem n c w
 
 namespace Mem
 
@@ -191,6 +202,10 @@ references. Nothing happens when it runs. -/
 @[extern c inline "#6"]
 def after (_t : Input n) (_o : Output c) (m : Mem n c w) : Mem n c w := m
 
+/-- Ends a call that gives back the word `v` and no memory. -/
+@[extern c inline "((lean_object *)(uintptr_t)#5)"]
+def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
+
 /-- Loads byte `i` of the input and goes on with it. -/
 @[inline] def withByte {α : Type} (m : Mem n c w) (t : @& Input n) (i : UInt64)
     (h : i.toNat + 1 ≤ n.toNat) (next : UInt64 → Mem n c w → α) : α :=
@@ -211,28 +226,35 @@ def after (_t : Input n) (_o : Output c) (m : Mem n c w) : Mem n c w := m
 
 end Mem
 
+/-- Ends the use of the input, for an exported call that gives back a word, as `Mem.after` does
+for one that gives back memory. -/
+@[extern c inline "#5"]
+def Reply.after {n c w : UInt64} (_t : Input n) (r : Reply n c w) : Reply n c w := r
+
 /-! ## The loop -/
 
 /-- What a loop knows before a round that leaves `left` others, of its four words. -/
 abbrev Known := (left a b d e : UInt64) → Prop
 
 /-- What a round of a loop decides. The compiled code never builds one. -/
-inductive Round (n c w : UInt64) (known : Known) (left : UInt64) where
+inductive Round (n c w : UInt64) (known : Known) (α : Type) (left : UInt64) where
   /-- Go round again, with these words. -/
   | again (a b d e : UInt64) (m : Mem n c w) (h : known left a b d e)
-  /-- Stop. -/
-  | stop (m : Mem n c w)
+  /-- Stop with this result. -/
+  | stop (result : α)
 
 /-- The one loop. It goes round until `round` stops it, and at most `left` times. A round is
-given what the loop knows of its words, so that it can access memory without a check. -/
-@[specialize] def loop {n c w : UInt64} (known : Known) (left a b d e : UInt64)
+given what the loop knows of its words, so that it can access memory without a check. After
+the last one, `done` goes on from the loop's words. -/
+@[specialize] def loop {n c w : UInt64} {α : Type} (known : Known) (left a b d e : UInt64)
     (m : Mem n c w) (h : known left a b d e)
     (round : (left a b d e : UInt64) → Mem n c w → left ≠ 0 → known left a b d e →
-      Round n c w known (left - 1)) : Mem n c w :=
-  if h0 : left = 0 then m
+      Round n c w known α (left - 1))
+    (done : (a b d e : UInt64) → Mem n c w → known 0 a b d e → α) : α :=
+  if h0 : left = 0 then done a b d e m (h0 ▸ h)
   else match round left a b d e m.tick h0 h with
-    | .again a b d e m h => loop known (left - 1) a b d e m h round
-    | .stop m => m
+    | .again a b d e m h => loop known (left - 1) a b d e m h round done
+    | .stop result => result
 termination_by left.toNat
 decreasing_by
   have : left.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp e)

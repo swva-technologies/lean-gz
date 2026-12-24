@@ -16,6 +16,8 @@ from rust_tools import RUST, TARGET, run
 
 ALLOWED = {
     # The faces of the cores, with the declarations their build scripts write.
+    "lean-gz-crc32/src/lib.rs",
+    "lean-gz-crc32: calls.rs",
     "lean-gz-stored/src/lib.rs",
     "lean-gz-stored: calls.rs",
     # The test program, which is never part of a product.
@@ -38,7 +40,7 @@ def reported(arguments):
             while span["expansion"]:
                 span = span["expansion"]["span"]
             path = (RUST / span["file_name"]).resolve()
-            built = re.search(r"/build/([a-z-]+)-[0-9a-f]+/out/(.+)$", str(path))
+            built = re.search(r"/build/([a-z0-9-]+)-[0-9a-f]+/out/(.+)$", str(path))
             if built:
                 yield f"{built[1]}: {built[2]}"
             else:

@@ -48,6 +48,30 @@ unaligned words too.
 
 These numbers are about copying. They do not predict the table lookups of a compressed block.
 
+## CRC-32
+
+The same machine and flags. The Rust version, in `rust/lean-gz-test/src/written_crc32.rs`, has the
+same tables and the same round. Both give the specification's 4,992 answers.
+
+| Work | Lean | Rust, unaligned | Lean / Rust | Rust, as the target asks |
+|---|---:|---:|---:|---:|
+| filling the tables, once | 52,778 | 57,117 | 0.92 | 57,117 |
+| 1 MiB | 4,456,496 | 4,325,404 | 1.03 | 6,684,700 |
+| 16 KiB, the size of a GPT partition array | 69,680 | 67,612 | 1.03 | 104,476 |
+| 92 bytes, a GPT header | 457 | 424 | 1.08 | 622 |
+| 7 bytes | 101 | 77 | 1.31 | 77 |
+| no bytes | 42 | 22 | 1.91 | 22 |
+
+- **A round is 34 instructions for eight bytes,** 4.25 a byte. In Rust it is 33.
+- **The fixed cost of a call is 20 instructions more than Rust's.** That shows only on inputs of a few
+  bytes.
+- **Stack: 128 bytes,** the Rust face and the function around it included. Filling takes 64.
+- **Code: 1,216 bytes,** with no data and no outside symbol.
+- **What would be lower.** We compiled two other loops and read their machine code, without
+  running them. If the compiler could not see that the tables are side by side, it would use 28
+  instructions a round, but hiding that takes a trusted line of assembly. A loop of the
+  processor's CRC32 instructions takes about 0.34 a byte (decision D14).
+
 ## Three ways to hold two memories
 
 The same decoder in the three forms of the plan, with the same flags. Forms B and C were built

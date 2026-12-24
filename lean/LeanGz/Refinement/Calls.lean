@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Core.Memory
+import LeanGz.Refinement.Memory
 
 /-!
 # From one call to every sequence of calls
@@ -197,11 +197,9 @@ theorem keeps_of_eachCall
     exact ⟨by simpa using one.answer, fun w hw => (one.output w hw).1⟩
   in_bounds input capacity limits before hf := by
     intro earlier a later e
-    have := goOn_inside each limits true 0 0 before hf ⟨rfl, rfl⟩ a (by
+    exact (goOn_inside each limits true 0 0 before hf ⟨rfl, rfl⟩ a (by
       have : a ∈ earlier ++ a :: later := by simp
-      exact e ▸ this)
-    simp only [Access.Inside, Access.Allowed] at this ⊢
-    split at this <;> simp_all
+      exact e ▸ this)).allowed earlier
   changes_are_stores := honest
   frame input capacity limits before hf o ho w hw :=
     ((goOn_last each limits true 0 0 before o hf ⟨rfl, rfl⟩ ho).2 w hw).2

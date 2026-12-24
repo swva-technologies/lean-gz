@@ -70,7 +70,7 @@ def wordOperations : List Name :=
 def primitives : List Name :=
   [``Core.Mem.noteInput, ``Core.Mem.noteWork, ``Core.Mem.inputByte, ``Core.Mem.inputWord,
    ``Core.Mem.workWord, ``Core.Mem.putByte, ``Core.Mem.putWord, ``Core.Mem.setWork,
-   ``Core.Mem.tick, ``Core.Mem.after]
+   ``Core.Mem.tick, ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after]
 
 /-- The functions a compiled one calls that are neither of these. -/
 def calls (env : Environment) (f : Name) : List Name :=
@@ -121,6 +121,9 @@ def plantedPeek {n c w : UInt64} (m : Core.Mem n c w) : List Access := m.log
 def plantedOutput {n c w : UInt64} (m : Core.Mem n c w) (h : 1 ≤ c.toNat) : Core.Mem n c w :=
   m.putByte ⟨#[]⟩ 0 0 (by simpa using h)
 
+/-- Reads back the word of a reply, whose place in memory is no object. -/
+def plantedReply {n c w : UInt64} (r : Core.Reply n c w) : UInt64 := r.value
+
 /-- Counts without bound. -/
 def plantedCount (x : UInt64) : Nat := x.toNat
 
@@ -143,7 +146,8 @@ decreasing_by
 run_cmd do
   let env ← getEnv
   let planted := [(``plantedCell, "builds an object"), (``plantedShare, "reference count"),
-    (``plantedPeek, "reads a field"), (``plantedOutput, "unknown primitive"), (``plantedCount, "unknown primitive"),
+    (``plantedPeek, "reads a field"),
+    (``plantedReply, "reads a field"), (``plantedOutput, "unknown primitive"), (``plantedCount, "unknown primitive"),
     (``plantedConstant, "is a constant"), (``plantedRecursion, "recurses")]
   for (f, why) in planted do
     unless (judge env [f]).2.any fun said => (said.splitOn why).length > 1 do

@@ -7,7 +7,7 @@ use core::hint::black_box;
 use lean_gz_stored::{Answer, WORK_WORDS};
 
 use crate::bare_metal::{INPUT, OUTPUT, retired, stack_of, with_memory};
-use crate::{Calls, Decoder, Linked, Written};
+use crate::{Calls, Decoder, Linked, Written, crc32};
 
 /// The most stack that a call may take, its Rust face and the function around it included.
 const STACK: usize = 512;
@@ -23,13 +23,13 @@ const CASES: [(&str, u16, usize, u64); 7] = [
     ("empty blocks", 0, 100_000, u64::MAX),
 ];
 
-/// Measures every case. `None` if a decoder answers wrongly or takes too much stack.
+/// Measures every core. `None` if one answers wrongly or takes too much stack.
 pub(crate) fn measure(out: &mut impl Write) -> Option<()> {
     with_memory(|input, output| {
         for case in &CASES {
             measure_one(case, input, output, out)?;
         }
-        Some(())
+        crc32::measure::measure(input, out)
     })
 }
 
@@ -53,6 +53,11 @@ fn measure_one(
         output.len()
     )
     .ok()?;
+    stack_fits(stack, out)
+}
+
+/// `None`, and a word on why, if a call took too much stack.
+pub(crate) fn stack_fits(stack: usize, out: &mut impl Write) -> Option<()> {
     if stack > STACK {
         // The result is a failure whether or not this can be printed.
         let _ = writeln!(out, "{stack} bytes of stack is too much");

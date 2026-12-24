@@ -20,6 +20,8 @@ so. Numbers are never reused.
 | D11 | A load takes a proof that the record already holds it | Default |
 | D12 | Cores are compiled with unaligned loads allowed and tuned for the Cortex-A76 | Default |
 | D13 | The build of a core, the audit of its compiled form, and the Rust gates are taken from lean-boot, which has the same owner and license | Default |
+| D14 | CRC-32 takes eight bytes a round, with eight tables that it computes in 8 KiB of the caller's memory | Default, measured |
+| D15 | A call that changes no memory gives back a word, typed as a `Reply` that no core can read | Default |
 
 ## D7: How bounds and work are stated
 
@@ -70,3 +72,27 @@ MMU on. Odo must give a core only such memory. The Rust version that may not do 
 times the instructions on the same copy.
 `-mtune=cortex-a76` makes clang unroll the copy. It allows no instruction that another AArch64
 processor lacks.
+
+## D14: How the checksum is computed
+
+The checksum is linear, so each byte's share of it can be looked up on its own. A round takes
+eight bytes of input and looks up eight shares. The tables have 2,048 entries of 32 bits. They are
+computed, 256 rounds in all, because Lean would set a constant table in an initializer that never
+runs. Two entries share a 64-bit word, so the tables need no new trusted load.
+
+Sixteen bytes a round would take twice the memory and about as many instructions a byte, since
+each byte still needs its own lookup. The processor's CRC32 instructions would take about a
+twelfth of the instructions, and would join the list of what is trusted. The brief allows them only if
+a measurement shows the need. That is a question for the whole gzip decoder, so it is in step 7
+of the plan.
+
+## D15: A call that returns a word
+
+`update` stores nothing, so one set of tables can serve many callers through a shared
+reference. But what it loaded and how often it went round are in the record that the memory value
+carries, and returning a pair would allocate. So it returns a `Reply`. In the model that is the
+word and the memory, and in C it is the word alone, in a pointer's type. A core that read a field
+of one would read memory at that number, and the audit of the compiled form refuses that.
+
+The shared loop now goes on into a function when its rounds run out, so that a loop can hand its
+words to what follows. The pilot's instruction counts did not change.

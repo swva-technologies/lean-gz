@@ -7,7 +7,20 @@ import LeanGz.Core.Memory
 What each load and store does, and the rule for the one loop.
 -/
 
-namespace LeanGz.Core
+namespace LeanGz
+
+/-- An access that keeps to its region is one that a call may make. -/
+theorem Access.Inside.allowed {a : Access} {n c w : Nat} (h : a.Inside n c w)
+    (earlier : List Access) : a.Allowed n c (8 * w) earlier := by
+  simp only [Access.Inside, Access.Allowed] at h ⊢
+  split at h <;> simp_all
+
+namespace Core
+
+/-- The memory that a call is given. -/
+def given (n c w : UInt64) (before : Memory) : Mem n c w :=
+  ⟨before, before, [], 0, fun _ h => (by cases h),
+    fun _ h => absurd rfl h, fun _ h => absurd rfl h⟩
 
 namespace Mem
 
@@ -107,24 +120,27 @@ theorem putWord_inputWord {n c w : UInt64} (m m' : Mem n c w) (t : Input n) (out
     rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop]
   · rfl
 
-/-- How to prove something of a loop. `P` holds before each round, and `Q` when the loop ends. -/
-theorem loop_rule {n c w : UInt64} {known : Known}
+/-- How to prove something of a loop. `P` holds before each round, and `Q` of its result. -/
+theorem loop_rule {n c w : UInt64} {α : Type} {known : Known}
     {round : (left a b d e : UInt64) → Mem n c w → left ≠ 0 → known left a b d e →
-      Round n c w known (left - 1)}
-    (P : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → Mem n c w → Prop) (Q : Mem n c w → Prop)
+      Round n c w known α (left - 1)}
+    {done : (a b d e : UInt64) → Mem n c w → known 0 a b d e → α}
+    (P : UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → Mem n c w → Prop) (Q : α → Prop)
     (step : ∀ left a b d e m h0 h, P left a b d e m → match round left a b d e m.tick h0 h with
       | .again a b d e m _ => P (left - 1) a b d e m
-      | .stop m => Q m)
-    (out : ∀ a b d e m, known 0 a b d e → P 0 a b d e m → Q m)
+      | .stop result => Q result)
+    (out : ∀ a b d e m h, P 0 a b d e m → Q (done a b d e m h))
     {left a b d e : UInt64} {m : Mem n c w} (h : known left a b d e) (start : P left a b d e m) :
-    Q (loop known left a b d e m h round) := by
-  fun_induction loop known left a b d e m h round with
+    Q (loop known left a b d e m h round done) := by
+  fun_induction loop known left a b d e m h round done with
   | case1 a b d e m h => exact out a b d e m h start
   | case2 left a b d e m h h0 a' b' d' e' m' h' hr ih =>
     have := step left a b d e m h0 h start
     rw [hr] at this; exact ih this
-  | case3 left a b d e m h h0 m' hr =>
+  | case3 left a b d e m h h0 result hr =>
     have := step left a b d e m h0 h start
     rw [hr] at this; exact this
 
-end LeanGz.Core
+end Core
+
+end LeanGz
