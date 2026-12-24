@@ -184,7 +184,7 @@ theorem last_of_byte (b : UInt8) : (b.toUInt64 &&& 1).toNat = b.toNat % 2 := by
 
 /-- What reading a header comes to: a refusal, or a block to copy. -/
 def HeaderRead (input : List UInt8) (i o : UInt64) (out : Array UInt8) (m : Mem n c 5)
-    {known : Known} {rounds : UInt64} : Round n c 5 known rounds → Prop
+    {known : Known} {rounds : UInt64} : Round n c 5 known (Mem n c 5) rounds → Prop
   | .again i' o' left last m' _ => i'.toNat = i.toNat + 5 ∧ o' = o ∧ m'.now = m.now ∧
       m'.rounds = m.rounds ∧ rest c.toNat input (i.toNat + 5) left.toNat last out =
         readStoredBlocks c.toNat (bitsOf (input.drop i.toNat)) out
@@ -342,7 +342,7 @@ def Going (input : List UInt8) (used : Nat) (before : Memory) :
 
 /-- What a round comes to: another one, or the end of the call. -/
 def RoundGoes (input : List UInt8) (used : Nat) (stop : UInt64) (before : Memory)
-    {rounds : UInt64} : Round n c 5 (Good n c stop) rounds → Prop
+    {rounds : UInt64} : Round n c 5 (Good n c stop) (Mem n c 5) rounds → Prop
   | .again i o left last m _ => Going input used before rounds i o left last m
   | .stop m => Ends input used stop.toNat before m
 
@@ -462,13 +462,13 @@ the memory was when the call began, whatever the work area held. -/
 theorem copy_before (t : Input n) (out : Output c) (count i o : UInt64) (m : Mem n c 5) (h) :
     (copy t out count i o m h).before = m.before := by
   have words : ∀ h, (copyWords t out (count >>> 3) i o m h).before = m.before := fun h =>
-    loop_rule (fun _ _ _ _ _ m' => m'.before = m.before) (·.before = m.before)
+    loop_rule (fun _ _ _ _ _ m' => m'.before = m.before) (fun m' : Mem n c 5 => m'.before = m.before)
       (fun _ _ _ _ _ _ _ _ e => e) (fun _ _ _ _ _ _ e => e) h rfl
-  exact loop_rule (fun _ _ _ _ _ m' => m'.before = m.before) (·.before = m.before)
+  exact loop_rule (fun _ _ _ _ _ m' => m'.before = m.before) (fun m' : Mem n c 5 => m'.before = m.before)
     (fun _ _ _ _ _ _ _ _ e => e) (fun _ _ _ _ _ _ e => e) _ (words _)
 
 /-- The memory that a round leaves. -/
-def roundMem {known : Known} {rounds : UInt64} : Round n c 5 known rounds → Mem n c 5
+def roundMem {known : Known} {rounds : UInt64} : Round n c 5 known (Mem n c 5) rounds → Mem n c 5
   | .again _ _ _ _ m _ | .stop m => m
 
 theorem header_before {rounds stop : UInt64} (t : Input n) (i o : UInt64) (m : Mem n c 5)
@@ -493,7 +493,7 @@ theorem round_before {rounds stop : UInt64} (t : Input n) (out : Output c)
 theorem run_before (t : Input n) (out : Output c) (limit i o left last : UInt64)
     (m : Mem n c 5) (h) : (run t out limit i o left last m h).before = m.before := by
   unfold run
-  refine loop_rule (fun _ _ _ _ _ m' => m'.before = m.before) (·.before = m.before) ?_
+  refine loop_rule (fun _ _ _ _ _ m' => m'.before = m.before) (fun m' : Mem n c 5 => m'.before = m.before) ?_
     (fun _ _ _ _ _ _ e => e) _ rfl
   intro rounds i o left last m' _ h e
   have := (round_before t out i o left last m'.tick h).trans e
@@ -517,11 +517,6 @@ def answerOf (work : Nat → UInt64) : Answer :=
   else if work 0 = 1 then .more (work 2).toNat
   else .refused (refusalOf (work 0))
 
-/-- The memory that a call is given. -/
-def given (n c : UInt64) (before : Memory) : Mem n c 5 :=
-  ⟨before, before, [], 0, fun _ h => (by cases h),
-    fun _ h => absurd rfl h, fun _ h => absurd rfl h⟩
-
 end LeanGz.Core.Stored
 
 namespace LeanGz
@@ -536,7 +531,7 @@ def storedDecoder : Decoder where
     if h : input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then
       let m := Core.Stored.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
         (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h.1 (by decide))).symm⟩ ⟨#[]⟩
-        (given _ _ before)
+        (given _ _ _ before)
       ⟨answerOf m.now.work, m.now, m.log.reverse, m.rounds⟩
     else ⟨.refused .truncated, before, [], 0⟩
 
@@ -605,11 +600,11 @@ theorem call_ends {n c : UInt64} (t : Input n) (out : Output c) (hn : n.toNat < 
     (first : Bool) (limit : UInt64) {used written : Nat} {before : Memory}
     (hs : Starts state first t.bytes c.toNat used written before) :
     written ≤ c.toNat ∧ Ends t.bytes used (written + min limit.toNat (c.toNat - written)) before
-      (Core.Stored.call n c (if first then 1 else 0) limit t out (given n c before)) := by
+      (Core.Stored.call n c (if first then 1 else 0) limit t out (given n c 5 before)) := by
   cases first with
   | true =>
     obtain ⟨rfl, rfl⟩ := hs
-    exact ⟨Nat.zero_le _, run_ends t out limit 0 0 0 0 (given n c before) (by simp) hn rfl #[]
+    exact ⟨Nat.zero_le _, run_ends t out limit 0 0 0 0 (given n c 5 before) (by simp) hn rfl #[]
       ⟨rfl, fun p hp => absurd hp (Nat.not_lt_zero _), by simp [rest]⟩⟩
   | false =>
     obtain ⟨left, bytes, a1, a2, a3, hi, ho, hat⟩ := hs
@@ -650,7 +645,7 @@ theorem stored_keeps : storedDecoder.Keeps inflateStored Stored.budget := by
   simp only [storedDecoder, dif_pos (And.intro hf.1 hf.2.1)]
   have h := (Core.Stored.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
     (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.1 (by decide))).symm⟩ ⟨#[]⟩
-    (given _ _ before)).honest
+    (given _ _ _ before)).honest
   rw [call_before] at h
   exact ⟨fun p hp => (h.1 p hp).imp fun _ ⟨a, b⟩ => ⟨List.mem_reverse.mpr a, b⟩,
     fun i hi => (h.2 i hi).imp fun _ ⟨a, b⟩ => ⟨List.mem_reverse.mpr a, b⟩⟩

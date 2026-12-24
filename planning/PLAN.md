@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (24 December 2026, version 0.2.0):** step 1 is merged and step 2, the stored-block
-pilot, is in review. Nothing runs in a product yet.
+**Status (24 December 2026, version 0.3.0):** steps 1 and 2 are merged, and step 3, CRC-32, is
+in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -24,6 +24,7 @@ merged. A row uses only rows above it.
 | `lean/Answers.lean` | prints the specification's answers for the tests |
 | `scripts/compare_zlib.py` | the specification against Python's `zlib` |
 | `rust/core-build/` | compiles a core and links it by itself |
+| `rust/lean-gz-crc32/` | the Rust face of CRC-32, for Odo and lean-boot |
 | `rust/lean-gz-stored/` | the pilot's Rust face |
 | `rust/lean-gz-test/` | the test program: replays the specification's answers and counts instructions |
 | `scripts/test_cores.py` | runs it under QEMU |
@@ -38,11 +39,12 @@ merged. A row uses only rows above it.
 | 3. Frame | `Decoder.Keeps.frame` | steps 5, 6 |
 | 4. Bounded work | `Decoder.Keeps.bounded`, `bounded_together` | steps 5, 6 |
 | 5. Resumable | `Decoder.Keeps.resumable` | steps 5, 6 |
-| 6. CRC | `Crc32.Promise` | step 3 |
+| 6. CRC | `Crc32.Promise` | **now** |
 | 7. The specification means something | `Encoder.Promise` | **now** |
 | Not in the brief: each code word reads back as its symbol | `Codes.Promise` | step 4 |
 
 `Stored.Promise` is promises 1 to 5 for the pilot, and it is proved **now**: `LeanGz.Core.Stored.stored_keeps`.
+`Crc32.Promise` is kept by `LeanGz.crc32_keeps`.
 `Inflate.Promise` is `Decoder.Keeps` for the specification `inflate`, and `Gzip.Promise` is the
 same list for `gunzip`.
 
@@ -105,7 +107,7 @@ return a pair, so one value has to stand for both.
 | 2.4 | Measured on QEMU's Cortex-A76 beside the same algorithm in safe Rust, with word-sized copies | the maintainer has the numbers. **If no form meets the budget, stop and report** |
 
 **The result: form A,** at 1.00 times the Rust version on 1 MiB and at most 1.03 times on any
-input measured. Form B is over the proposed budget. See
+input measured. Form B is over the budget. See
 [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decision D10.
 
 The forms that were tried:
@@ -125,6 +127,10 @@ The forms that were tried:
 |---|---|---|
 | 3.1 | The core, with tables it builds in the caller's memory, several bytes a round | `Crc32.Promise` is kept |
 | 3.2 | `lean-gz-crc32`, replay and measurements | lean-boot can use it for partition tables |
+
+**The result:** 4.25 instructions a byte on 1 MiB, 1.03 times the direct Rust version. The tables
+take 8 KiB and 52,778 instructions to fill. See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and
+decisions D14 and D15.
 
 ## Step 4. Code tables
 
@@ -154,8 +160,9 @@ The forms that were tried:
 
 | Row | Work | Done when |
 |---|---|---|
-| 7.1 | Instructions for each output byte on a real kernel, stored-only, repetitive and incompressible inputs, and the worst case of the work bound | the budget the maintainer set after the pilot is a CI gate. The proposal is 1.25 times the direct Rust version on the kernel |
-| 7.2 | Hand-back to Odo | the list below is complete |
+| 7.1 | Instructions for each output byte on a real kernel, stored-only, repetitive and incompressible inputs, and the worst case of the work bound | a CI gate holds the kernel to the maintainer's budget: at most 1.25 times the direct Rust version (decision D16) |
+| 7.2 | Whether gzip needs the processor's CRC32 instructions, from the checksum's share of 7.1 | the maintainer has decided |
+| 7.3 | Hand-back to Odo | the list below is complete |
 
 **The hand-back:** one commit to pin, with the crate names and the Lake library name; the C ABI
 and the Rust API; the exact theorem names; the work area's size in bytes and the stack used; the
@@ -177,8 +184,8 @@ Of the code that runs:
   definition, and nothing proves that they agree. The evidence is review and the replay.
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on. Odo must keep to that.
-- **The step from the C function to the model's one call.** The proofs are about
-  `LeanGz.Core.Stored.call` on Lean values. That a pointer to the caller's memory stands for such a
+- **The step from a C function to the model's call.** The proofs are about
+  `LeanGz.Core.Stored.call` and `LeanGz.Core.Crc32.prepare` and `update` on Lean values. That a pointer to the caller's memory stands for such a
   value is by the design of `Memory.lean`, and the audit of the compiled form is what holds it.
 - **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
   The replay tests both.

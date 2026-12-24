@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Replays the vectors that `StoredVectors.lean` prints: streams, corrupted ones, and the
+//! Replays the vectors that `Vectors.lean` prints for stored blocks: streams, corrupted ones, and the
 //! specification's answers. Guard bytes around both memories show a store outside them.
 
 use core::fmt;
@@ -14,11 +14,11 @@ const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/stored.vectors"));
 /// The fewest answers that must be compared.
 const FEWEST: usize = 8000;
 /// The longest input or output, with its guards.
-const BYTES: usize = 4096;
+pub(crate) const BYTES: usize = 4096;
 /// What guard bytes and unwritten bytes hold.
 const GUARD: u8 = 0xa5;
 /// The same for the work area.
-const GUARD_WORD: u64 = 0x5a5a_5a5a_5a5a_5a5a;
+pub(crate) const GUARD_WORD: u64 = 0x5a5a_5a5a_5a5a_5a5a;
 
 /// Why a replay failed.
 #[derive(Debug)]
@@ -45,22 +45,32 @@ impl fmt::Display for Failure {
 }
 
 /// The words that are left.
-struct Words(SplitAsciiWhitespace<'static>);
+pub(crate) struct Words(SplitAsciiWhitespace<'static>);
 
 impl Words {
+    /// All the words of some vectors.
+    pub(crate) fn new(vectors: &'static str) -> Self {
+        Self(vectors.split_ascii_whitespace())
+    }
+
+    /// Whether none is left.
+    pub(crate) fn at_end(mut self) -> bool {
+        self.0.next().is_none()
+    }
+
     /// The next word.
     fn word(&mut self) -> Result<&'static str, Failure> {
         self.0.next().ok_or(Failure::Malformed)
     }
 
     /// The next number.
-    fn number<N: TryFrom<u64>>(&mut self) -> Result<N, Failure> {
+    pub(crate) fn number<N: TryFrom<u64>>(&mut self) -> Result<N, Failure> {
         let number: u64 = self.word()?.parse().map_err(|_| Failure::Malformed)?;
         N::try_from(number).map_err(|_| Failure::Malformed)
     }
 
     /// The next bytes, written to the front of `to`.
-    fn bytes<'a>(&mut self, to: &'a mut [u8]) -> Result<&'a [u8], Failure> {
+    pub(crate) fn bytes<'a>(&mut self, to: &'a mut [u8]) -> Result<&'a [u8], Failure> {
         let text = self.word()?;
         let digits = if text == "-" { "" } else { text };
         let (pairs, []) = digits.as_bytes().as_chunks::<2>() else {
@@ -98,7 +108,7 @@ impl Words {
 
 /// Compares a decoder's answers with the specification's. Returns how many agreed.
 pub(crate) fn replay<D: Decoder>() -> Result<usize, Failure> {
-    let mut vectors = Words(VECTORS.split_ascii_whitespace());
+    let mut vectors = Words::new(VECTORS);
     let mut agreed: usize = 0;
     let (mut source, mut expected, mut region) = ([0; BYTES], [0; BYTES], [GUARD; BYTES]);
     for case in 0..vectors.number::<usize>()? {
@@ -141,7 +151,7 @@ pub(crate) fn replay<D: Decoder>() -> Result<usize, Failure> {
             return Err(Failure::Outside(agreed));
         }
     }
-    if agreed < FEWEST || vectors.0.next().is_some() {
+    if agreed < FEWEST || !vectors.at_end() {
         return Err(Failure::Malformed);
     }
     Ok(agreed)

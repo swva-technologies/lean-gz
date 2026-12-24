@@ -2,10 +2,15 @@
 import LeanGz.Promises
 
 /-!
-Prints DEFLATE streams of stored blocks, corrupted ones made from a fixed seed, and what the
-specification answers for each. `src/replay.rs` reads them. The first word is how many cases
-follow. A case is the input, the capacity, the bytes that come out, how many calls there are, and for
-each its limit and its answer. Bytes are in hexadecimal and numbers in decimal.
+Prints what the specification answers for inputs made from a fixed seed, for the core that its
+argument names. The first word is how many cases follow. Bytes are in hexadecimal and
+numbers in decimal.
+
+* `stored`, for `src/replay.rs`: DEFLATE streams of stored blocks, and corrupted ones. A case is the
+  input, the capacity, the bytes that come out, how many calls there are, and for each its
+  limit and its answer.
+* `crc32`, for `src/crc32.rs`. A case is the input, how many pieces it comes in, and for each its
+  length and the CRC-32 of all the bytes up to its end.
 -/
 
 open LeanGz
@@ -79,7 +84,7 @@ def calls (r : Result) (style : Nat) : (fuel total : Nat) → StateM UInt64 (Lis
     let line := s!"{limit} {printed answer}"
     if answer.isMore then return line :: (← calls r style fuel (total + limit)) else return [line]
 
-/-- One case. -/
+/-- One case for stored blocks. -/
 def one : StateM UInt64 String := do
   let input ← input
   let free := (inflateStored 4096 input).bytes.size
@@ -95,12 +100,26 @@ where
     let calls ← calls r (← below 3) 100 0
     return s!"{hex input} {capacity} {hex r.bytes.toList} {calls.length} {" ".intercalate calls}"
 
-/-- Prints every case. -/
-def main : IO Unit := do
-  let count := 4000
+/-- One input for CRC-32, in pieces. -/
+def checksums : StateM UInt64 String := do
+  let sizes ← (List.range (1 + (← below 4))).mapM fun _ => do
+    pick [0, 1, 7, 8, 9, ← below 20, ← below 70, ← below 70, ← below 300]
+  let input ← bytes sizes.sum
+  let ends := (List.range sizes.length).map fun i => (sizes.take (i + 1)).sum
+  let pieces := (sizes.zip ends).map fun (size, last) => s!"{size} {(crc32 (input.take last)).toNat}"
+  return s!"{hex input} {sizes.length} {" ".intercalate pieces}"
+
+/-- Prints some cases. -/
+def printAll (count : Nat) (one : StateM UInt64 String) : IO Unit := do
   IO.println count
   let mut seed : UInt64 := 20261224
   for _ in List.range count do
     let (line, next) := one.run seed
     IO.println line
     seed := next
+
+/-- Prints the cases for the core that is named. -/
+def main : List String → IO UInt32
+  | ["stored"] => do printAll 4000 one; return 0
+  | ["crc32"] => do printAll 2000 checksums; return 0
+  | _ => do IO.eprintln "name a core: stored or crc32"; return 1

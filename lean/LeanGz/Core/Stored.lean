@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Memory
+import LeanGz.Core.Words
 
 /-!
 # The stored-block decoder
@@ -41,17 +42,6 @@ variable {n c : UInt64}
 @[reducible] def Fit (n c : UInt64) (size : Nat) : Known := fun left i o _ _ =>
   i.toNat + size * left.toNat ≤ n.toNat ∧ o.toNat + size * left.toNat ≤ c.toNat
 
-theorem toNat_pred {x : UInt64} (h : x ≠ 0) : (x - 1).toNat + 1 = x.toNat := by
-  have : x.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e)
-  have := x.toNat_lt
-  simp only [UInt64.toNat_sub, UInt64.toNat_one]
-  omega
-
-theorem toNat_add_of_le {x y z : UInt64} (h : x.toNat + y.toNat ≤ z.toNat) :
-    (x + y).toNat = x.toNat + y.toNat := by
-  have := z.toNat_lt
-  rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt (by omega)
-
 theorem Fit.next {size left i o d e : UInt64} (h0 : left ≠ 0)
     (h : Fit n c size.toNat left i o d e) :
     Fit n c size.toNat (left - 1) (i + size) (o + size) d e := by
@@ -64,34 +54,20 @@ theorem Fit.next {size left i o d e : UInt64} (h0 : left ≠ 0)
 /-- Copies `count` pieces of eight bytes. -/
 @[inline] def copyWords (t : @& Input n) (out : @& Output c) (count i o : UInt64)
     (m : Mem n c 5) (h : Fit n c 8 count i o 0 0) : Mem n c 5 :=
-  loop (Fit n c 8) count i o 0 0 m h fun left i o _ _ m h0 h =>
+  loop (Fit n c 8) count i o 0 0 m h (fun left i o _ _ m h0 h =>
     have := toNat_pred h0
     m.withWord t i (by obtain ⟨h, _⟩ := h; omega) fun v m =>
       .again (i + 8) (o + 8) 0 0 (m.putWord out o v (by obtain ⟨_, h⟩ := h; omega))
-        (Fit.next (size := 8) h0 h)
+        (Fit.next (size := 8) h0 h)) fun _ _ _ _ m _ => m
 
 /-- Copies `count` bytes, one at a time. -/
 @[inline] def copyBytes (t : @& Input n) (out : @& Output c) (count i o : UInt64)
     (m : Mem n c 5) (h : Fit n c 1 count i o 0 0) : Mem n c 5 :=
-  loop (Fit n c 1) count i o 0 0 m h fun left i o _ _ m h0 h =>
+  loop (Fit n c 1) count i o 0 0 m h (fun left i o _ _ m h0 h =>
     have := toNat_pred h0
     m.withByte t i (by obtain ⟨h, _⟩ := h; omega) fun v m =>
       .again (i + 1) (o + 1) 0 0 (m.putByte out o v (by obtain ⟨_, h⟩ := h; omega))
-        (Fit.next (size := 1) h0 h)
-
-theorem split8 (x : UInt64) : 8 * (x >>> 3).toNat + (x &&& 7).toNat = x.toNat := by
-  have h3 : (3 : UInt64).toNat % 64 = 3 := by decide
-  have h7 : (x &&& 7).toNat = x.toNat % 8 := by
-    rw [UInt64.toNat_and]; exact Nat.and_two_pow_sub_one_eq_mod x.toNat 3
-  rw [UInt64.toNat_shiftRight, h3, Nat.shiftRight_eq_div_pow, h7]
-  omega
-
-/-- The bytes that whole words cover. -/
-theorem whole (x : UInt64) : (x - (x &&& 7)).toNat = 8 * (x >>> 3).toNat := by
-  have := split8 x
-  have h : (x &&& 7).toNat ≤ x.toNat := by omega
-  rw [UInt64.toNat_sub_of_le _ _ h]
-  omega
+        (Fit.next (size := 1) h0 h)) fun _ _ _ _ m _ => m
 
 /-- Copies `count` bytes, eight at a time as far as that goes. -/
 @[inline] def copy (t : @& Input n) (out : @& Output c) (count i o : UInt64) (m : Mem n c 5)
@@ -116,7 +92,7 @@ what is left of the block, and whether it is the last one. -/
 /-- Reads a block's header at `i`, which has `n - i` bytes of input from there. -/
 @[inline] def header {rounds stop : UInt64} (t : @& Input n) (i o : UInt64) (m : Mem n c 5)
     (hi : i.toNat ≤ n.toNat) (ho : o.toNat ≤ c.toNat) (hs : o.toNat ≤ stop.toNat) :
-    Round n c 5 (Good n c stop) rounds :=
+    Round n c 5 (Good n c stop) (Mem n c 5) rounds :=
   have en : (n - i).toNat = n.toNat - i.toNat := UInt64.toNat_sub_of_le n i hi
   have ec : (c - o).toNat = c.toNat - o.toNat := UInt64.toNat_sub_of_le c o ho
   if h0 : n - i = 0 then .stop (refuse m 2)
@@ -149,7 +125,7 @@ what is left of the block, and whether it is the last one. -/
 /-- One round: copies what is left of a block, as far as `stop`, then reads the next header. -/
 @[inline] def round {rounds stop : UInt64} (t : @& Input n) (out : @& Output c)
     (i o left last : UInt64) (m : Mem n c 5)
-    (h : Good n c stop rounds i o left last) : Round n c 5 (Good n c stop) (rounds - 1) :=
+    (h : Good n c stop rounds i o left last) : Round n c 5 (Good n c stop) (Mem n c 5) (rounds - 1) :=
   have es : (stop - o).toNat = stop.toNat - o.toNat := UInt64.toNat_sub_of_le stop o h.2.2
   if hr : stop - o < left then
     have hr : (stop - o).toNat < left.toNat := hr
@@ -178,7 +154,7 @@ compiled core holds one copy of the loop and not two. -/
     · exact Nat.le_of_eq ec
   have eo : (o + more).toNat = o.toNat + more.toNat := toNat_add_of_le (z := c) (by omega)
   loop (Good n c (o + more)) (n + 1) i o left last m ⟨h.1, h.2, by omega⟩
-    fun _ i o left last m _ h => round t out i o left last m h
+    (fun _ i o left last m _ h => round t out i o left last m h) fun _ _ _ _ m _ => m
 
 /-- One call. `first` is not 0 for the first call for an input. A later one goes on from
 what the work area holds, which it checks, so that no work area can lead it outside its memory. -/

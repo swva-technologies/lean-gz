@@ -12,7 +12,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let here = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
     let root = here.join("../..").canonicalize()?;
     let out = PathBuf::from(env::var("OUT_DIR")?);
-    let generator = here.join("StoredVectors.lean");
+    let generator = here.join("Vectors.lean");
     let script = here.join("image.ld");
     for input in [
         &root.join("lean/LeanGz/Spec"),
@@ -24,8 +24,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     lake(&root, &["build", "LeanGz.Promises"])?;
     let generator = generator.to_str().ok_or("the path is not UTF-8")?;
-    let vectors = lake(&root, &["env", "lean", "--run", generator])?;
-    fs::write(out.join("stored.vectors"), vectors)?;
+    for core in ["stored", "crc32"] {
+        let vectors = lake(&root, &["env", "lean", "--run", generator, core])?;
+        fs::write(out.join(format!("{core}.vectors")), vectors)?;
+    }
     if env::var("CARGO_CFG_TARGET_OS")? == "none" {
         // The RAM of QEMU's `virt` board starts at 1 GiB. A Raspberry Pi 5 loads below it.
         let pi = env::var_os("CARGO_FEATURE_RASPBERRY_PI").is_some();

@@ -3,12 +3,17 @@
 version = 4
 
 [[package]]
+name = "lean-gz-crc32"
+version = "0.3.0"
+
+[[package]]
 name = "lean-gz-stored"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "lean-gz-test"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
+ "lean-gz-crc32",
  "lean-gz-stored",
 ]
