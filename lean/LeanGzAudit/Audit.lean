@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 import Lean
 import LeanGz
+import LeanGzAudit.Consistent
 import LeanGzAudit.Kept
 
 /-!
@@ -9,8 +10,8 @@ import LeanGzAudit.Kept
 Elaborating this file fails unless all of this holds, read from Lean's own environment and
 never from source text:
 
-* **Axioms.** Every declaration in a `LeanGz` module and in `Kept` rests on `propext`,
-  `Classical.choice` and `Quot.sound` at most. That rules out `sorry`, a stray `axiom` and
+* **Axioms.** Every declaration in a `LeanGz` module, in `Kept` and in `Consistent` rests on
+  `propext`, `Classical.choice` and `Quot.sound` at most. That rules out `sorry`, a stray `axiom` and
   `native_decide`.
 * **Imports.** Everything a `LeanGz` module reaches is `Init`, `Std` or `LeanGz`.
 * **Layers.** A specification imports only specifications, and the promises import only
@@ -84,8 +85,9 @@ run_cmd do
   for i in (List.range names.size).reverse do
     let name := names[i]!
     let data := env.header.moduleData[i]!
-    if name == `LeanGzAudit.Kept then
+    if name.getRoot == `LeanGzAudit then
       decls := decls ++ data.constNames
+    if name == `LeanGzAudit.Kept then
       theorems := data.constNames.filterMap fun decl => match env.find? decl with
         | some (.thmInfo t) => some t
         | _ => none

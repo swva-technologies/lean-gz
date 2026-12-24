@@ -18,6 +18,7 @@ AUDIT = ["lake", "env", "lean", "lean/LeanGzAudit/Audit.lean"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
 PROMISES = "lean/LeanGz/Promises.lean"
 KEPT = "lean/LeanGzAudit/Kept.lean"
+CONSISTENT = "lean/LeanGzAudit/Consistent.lean"
 INFLATE = "lean/LeanGz/Spec/Inflate.lean"
 GZIP = "lean/LeanGz/Spec/Gzip.lean"
 PLANTED = "lean/LeanGz/Spec/Planted.lean"
@@ -58,6 +59,8 @@ CASES = [
     ("a crate the gate cannot read", lambda tree: (tree / "Cargo.toml").write_text(""),
      DEPENDENCIES, "cannot read crates"),
     ("an axiom", append(KEPT, DOC + "axiom planted : False\n"), LEAN, "is an axiom declaration"),
+    ("an axiom under the consistency proofs", append(CONSISTENT, DOC + "axiom planted : False\n"),
+     LEAN, "is an axiom declaration"),
     ("a sorry", append(KEPT, DOC + "theorem planted : 1 = 2 := sorry\n"), LEAN, "sorry"),
     ("native_decide", append(KEPT, DOC + "theorem planted : 2 = 2 := by native_decide\n"), LEAN, "depends on"),
     ("a promise that is assumed",
@@ -78,6 +81,7 @@ CASES = [
     ("a wrong order of lengths", replace(INFLATE, "14, 1, 15]", "14, 15, 1]"), COMPARE, "UNEXPLAINED"),
     ("incomplete codes let through", replace(INFLATE, "Complete literals ∧", "used literals ≤ 2 ^ longestWord ∧"),
      COMPARE, "UNEXPLAINED"),
+    ("287 literal codes let through", replace(INFLATE, "≤ 286 then", "≤ 288 then"), COMPARE, "UNEXPLAINED"),
     ("a reserved flag let through", replace(GZIP, "32 ≤ flags", "64 ≤ flags"), COMPARE, "UNEXPLAINED"),
 ]
 

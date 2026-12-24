@@ -300,15 +300,24 @@ def questions(rng):
             yield Question("inflate", maker.compress(data) + maker.flush(), "large")
 
 
+def many_distances(question, theirs):
+    """Whether zlib refused the first block for 31 or 32 distance codes. It has the same words for
+    more than 286 literal/length codes, which the specification must refuse too."""
+    if question.what != "inflate" or theirs[2] != "too many length or distance symbols":
+        return False
+    header = int.from_bytes(question.data[:2], "little")
+    return header >> 1 & 3 == 2 and (header >> 3 & 31) + 257 <= 286 and (header >> 8 & 31) + 1 > 30
+
+
 def explain(question, ours, theirs):
     """The known difference that this is, or `None` if it is not one. Each has its own evidence."""
     data = question.data
     ours, why = ours[0], ours[1]
     if ours != "refused":
-        return MANY_DISTANCES if theirs[2] == "too many length or distance symbols" else None
+        return MANY_DISTANCES if many_distances(question, theirs) else None
     if why == "badCodeLengths" and question.one_literal:
         return ONE_LITERAL
-    if theirs[2] == "too many length or distance symbols" and why != "badCodeLengths":
+    if many_distances(question, theirs):
         return MANY_DISTANCES
     if why == "badCodeLengths" and theirs[1] == "truncated":
         # Its 14 + 57 bits at most are all zero from bit 17 on. With enough input zlib refuses it.
