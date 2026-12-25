@@ -4,7 +4,7 @@ import LeanGz.Core.Memory
 /-!
 # How to prove something of a core
 
-What each load and store does, and the rule for the one loop.
+What each load and store does, and the rules for the two loops.
 -/
 
 namespace LeanGz
@@ -213,6 +213,29 @@ theorem loop_rule {n c w : UInt64} {α : Type} {known : Known}
     rw [hr] at this; exact ih this
   | case3 left a b d e m h h0 result hr =>
     have := step left a b d e m h0 h start
+    rw [hr] at this; exact this
+
+/-- The same for a loop with six words. -/
+theorem wideLoop_rule {n c w : UInt64} {α : Type} {known : WideKnown}
+    {round : (left a b d e f g : UInt64) → Mem n c w → left ≠ 0 → known left a b d e f g →
+      WideRound n c w known α (left - 1)}
+    {done : (a b d e f g : UInt64) → Mem n c w → known 0 a b d e f g → α}
+    (P : (left a b d e f g : UInt64) → Mem n c w → Prop) (Q : α → Prop)
+    (step : ∀ left a b d e f g m h0 h, P left a b d e f g m →
+      match round left a b d e f g m.tick h0 h with
+      | .again a b d e f g m _ => P (left - 1) a b d e f g m
+      | .stop result => Q result)
+    (out : ∀ a b d e f g m h, P 0 a b d e f g m → Q (done a b d e f g m h))
+    {left a b d e f g : UInt64} {m : Mem n c w} (h : known left a b d e f g)
+    (start : P left a b d e f g m) :
+    Q (wideLoop known left a b d e f g m h round done) := by
+  fun_induction wideLoop known left a b d e f g m h round done with
+  | case1 a b d e f g m h => exact out a b d e f g m h start
+  | case2 left a b d e f g m h h0 a' b' d' e' f' g' m' h' hr ih =>
+    have := step left a b d e f g m h0 h start
+    rw [hr] at this; exact ih this
+  | case3 left a b d e f g m h h0 result hr =>
+    have := step left a b d e f g m h0 h start
     rw [hr] at this; exact this
 
 end Core

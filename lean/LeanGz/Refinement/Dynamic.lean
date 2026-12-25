@@ -11,7 +11,7 @@ work, and for building the tables of the fixed codes again.
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step Built lengthsIn read_spec)
+open LeanGz.Core.Codes (size Step Built lengthsIn read_spec)
 
 variable {n c : UInt64}
 
@@ -32,7 +32,7 @@ theorem getD_snoc (l : List Nat) (x j : Nat) :
     (l ++ [x]).getD j 0 = if j = l.length then x else l.getD j 0 := by
   simp only [List.getD_eq_getElem?_getD]
   by_cases h : j < l.length
-  · rw [List.getElem?_append_left h, if_neg (by omega)]
+  · rw [List.getElem?_append_left h, ite_eq_right (by omega)]
   · rw [List.getElem?_append_right (by omega)]
     split
     · next e => subst e; simp
@@ -95,13 +95,13 @@ theorem readThrees_ends (t : Input n) (wanted i buf count : UInt64) (m : Mem n c
     simp only [bind, Except.bind, hn] at hspec
     by_cases h3 : count' < 3
     · have h3' : count'.toNat < 3 := h3
-      rw [if_pos h3]
-      rw [if_pos h3'] at hspec
+      rw [ite_eq_left h3]
+      rw [ite_eq_left h3'] at hspec
       obtain ⟨a1, a2⟩ := answer_ends m2 2
       exact ⟨_, by omega, st2.trans (a2.mono (fun _ h => .inr (.inl h))), .inr ⟨hspec, a1⟩⟩
     · have h3' : ¬ count'.toNat < 3 := h3
-      rw [if_neg h3]
-      rw [if_neg h3'] at hspec
+      rw [ite_eq_right h3]
+      rw [ite_eq_right h3'] at hspec
       have hk19 : k.toNat < 19 := by omega
       have ⟨o1, o2⟩ := orderOf_spec k hk19
       have w3 := hw.drop (k := 3) (by simp only [UInt64.reduceToNat]; omega) (ready' := 0) (by decide)
@@ -115,7 +115,7 @@ theorem readThrees_ends (t : Input n) (wanted i buf count : UInt64) (m : Mem n c
         simp only [List.length_append, List.length_singleton, UInt64.reduceToNat]; omega
       · simp only [List.length_append, List.length_singleton]
         exact (st2.cast (Nat.add_zero _)).set _ _ _ (by rw [ea]; exact .inl (by omega))
-      · rw [Mem.work_setWork, if_neg (by rw [ea]; omega)]; exact status2
+      · rw [Mem.work_setWork, ite_eq_right (by rw [ea]; omega)]; exact status2
       · simp only [List.length_append, List.length_singleton, List.length_drop]; omega
       · rw [hspec]
         cases h : takeThrees (left - 1).toNat (rest1.drop 3) <;>
@@ -123,9 +123,9 @@ theorem readThrees_ends (t : Input n) (wanted i buf count : UInt64) (m : Mem n c
       · intro s hs19
         rw [Mem.work_setWork, ea, getD_snoc]
         by_cases hsk : s = (orderOf k).toNat
-        · rw [if_pos (by omega), hsk, o2, if_pos hk, e7]
+        · rw [ite_eq_left (by omega), hsk, o2, ite_eq_left hk, e7]
           exact ⟨rfl, Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide)) (by decide)⟩
-        · rw [if_neg (by omega), if_neg fun h => hsk (by
+        · rw [ite_eq_right (by omega), ite_eq_right fun h => hsk (by
             have := idxOf_order ⟨s, hs19⟩ ⟨k.toNat, hk19⟩ (by simp only; omega)
             simpa only [UInt64.ofNat_toNat] using this), s2.same _ (fun h => h)]
           exact hv s hs19
@@ -261,11 +261,11 @@ theorem putRepeat_ends {left total symbol times i buf count k : UInt64} {input :
   unfold putRepeat
   by_cases hmany : total - k < times
   · have hmany' : (total - k).toNat < times.toNat := hmany
-    rw [dif_pos hmany]
-    exact mid.refuse (by decide) (why := .badCodeLengths) rfl (hspec.trans (if_pos (by omega)))
+    rw [dite_eq_left hmany]
+    exact mid.refuse (by decide) (why := .badCodeLengths) rfl (hspec.trans (ite_eq_left (by omega)))
   have hmany' : ¬ (total - k).toNat < times.toNat := hmany
-  rw [dif_neg hmany]
-  rw [if_neg (by omega)] at hspec
+  rw [dite_eq_right hmany]
+  rw [ite_eq_right (by omega)] at hspec
   have ekt : (k + times).toNat = k.toNat + times.toNat := toNat_add_of_le (z := total) (by omega)
   have last : ∀ (m2 : Mem n c size) (value : UInt64) (h), Step m m2 0 (fun _ => False) →
       value.toNat % 16 = x →
@@ -297,13 +297,13 @@ theorem putRepeat_ends {left total symbol times i buf count k : UInt64} {input :
     · omega
   by_cases h16k : symbol = 16 ∧ k ≠ 0
   · have hk1 : 1 ≤ k.toNat := Nat.one_le_iff_ne_zero.mpr fun e => h16k.2 (UInt64.toNat_inj.mp e)
-    rw [dif_pos h16k]
+    rw [dite_eq_left h16k]
     simp only [Mem.withWork_eq]
     have eat : (Codes.lengthsAt + k - 1).toNat = 2720 + (k.toNat - 1) := by
       rw [sub_toNat (by simp only [UInt64.reduceToNat]; omega), ek]
       simp only [UInt64.reduceToNat]; omega
     exact last _ _ _ (Step.refl.note _ _) (by rw [eat]; exact h16 h16k)
-  · rw [dif_neg h16k]
+  · rw [dite_eq_right h16k]
     exact last m 0 _ .refl (h0 h16k).symm
 
 /-- **What a symbol of the length code stands for.** -/
@@ -336,8 +336,8 @@ theorem putLength_ends {left total symbol i buf count k : UInt64} {input : List 
   unfold putLength
   by_cases h16 : symbol < 16
   · have h16' : symbol.toNat < 16 := h16
-    rw [if_pos h16]
-    rw [if_pos h16'] at hspec
+    rw [ite_eq_left h16]
+    rw [ite_eq_left h16'] at hspec
     have ek1 : (k + 1).toNat = k.toNat + 1 :=
       toNat_add_of_le (z := total) (by simp only [UInt64.reduceToNat]; omega)
     refine ⟨done ++ [symbol.toNat], rest1, j, ?_, ?_, ?_, hspec, ?_, hw.toBuffer,
@@ -350,14 +350,14 @@ theorem putLength_ends {left total symbol i buf count k : UInt64} {input : List 
       congr 1
       · rw [Codes.lengthsIn_congr (fun i hi => ?_)]
         · exact mid.lengths
-        · rw [Mem.work_setWork, if_neg (by rw [ek]; omega)]
+        · rw [Mem.work_setWork, ite_eq_right (by rw [ek]; omega)]
       · exact lengthsIn_replicate (b := 1) fun i hi => by
-          rw [Mem.work_setWork, if_pos (by rw [ek]; omega), Nat.mod_eq_of_lt (by omega)]
-    · rw [Mem.work_setWork, if_neg (by rw [ek]; omega)]; exact mid.status
+          rw [Mem.work_setWork, ite_eq_left (by rw [ek]; omega), Nat.mod_eq_of_lt (by omega)]
+    · rw [Mem.work_setWork, ite_eq_right (by rw [ek]; omega)]; exact mid.status
     · omega
   have h16' : ¬ symbol.toNat < 16 := h16
-  rw [if_neg h16]
-  rw [if_neg h16'] at hspec
+  rw [ite_eq_right h16]
+  rw [ite_eq_right h16'] at hspec
   obtain ⟨r1, r2, r3, r4⟩ := repeats symbol (by omega) hsym
   rw [← r1] at hspec
   dsimp only at hspec ⊢
@@ -367,20 +367,20 @@ theorem putLength_ends {left total symbol i buf count k : UInt64} {input : List 
   rw [hnum] at hspec
   by_cases hc2 : count < width
   · have hc2' : count.toNat < width.toNat := hc2
-    rw [if_pos hc2]
-    exact mid.refuse (by decide) (why := .truncated) rfl (by rw [hspec, if_pos hc2'])
+    rw [ite_eq_left hc2]
+    exact mid.refuse (by decide) (why := .truncated) rfl (by rw [hspec, ite_eq_left hc2'])
   have hc2' : ¬ count.toNat < width.toNat := hc2
-  rw [if_neg hc2]
-  rw [if_neg hc2'] at hspec
+  rw [ite_eq_right hc2]
+  rw [ite_eq_right hc2'] at hspec
   dsimp only at hspec
   have h16iff : symbol = 16 ↔ symbol.toNat = 16 := by rw [← UInt64.toNat_inj]; rfl
   have k0iff : k = 0 ↔ done.length = 0 := by rw [← hsize, ← UInt64.toNat_inj]; rfl
   by_cases hbad : symbol = 16 ∧ k = 0
-  · rw [if_pos hbad]
+  · rw [ite_eq_left hbad]
     refine mid.refuse (by decide) (why := .badCodeLengths) rfl ?_
-    rw [hspec, if_pos (h16iff.mp hbad.1), List.eq_nil_iff_length_eq_zero.mpr (k0iff.mp hbad.2)]
+    rw [hspec, ite_eq_left (h16iff.mp hbad.1), List.eq_nil_iff_length_eq_zero.mpr (k0iff.mp hbad.2)]
     rfl
-  rw [if_neg hbad]
+  rw [ite_eq_right hbad]
   -- What is repeated.
   obtain ⟨x, hx, hx1, hx2⟩ : ∃ x,
       (if symbol.toNat = 16 then done.getLast? else some 0) = some x ∧
@@ -390,11 +390,11 @@ theorem putLength_ends {left total symbol i buf count k : UInt64} {input : List 
     · have hne : done.length ≠ 0 := fun h' => hbad ⟨h16iff.mpr h, k0iff.mpr h'⟩
       refine ⟨(m.now.work (2720 + (k.toNat - 1))).toNat % 16, ?_, fun _ => rfl,
         fun h' => absurd ⟨h16iff.mpr h, fun e => hne (k0iff.mp e)⟩ h'⟩
-      rw [if_pos h, List.getLast?_eq_getElem?]
+      rw [ite_eq_left h, List.getLast?_eq_getElem?]
       conv => lhs; rw [← mid.lengths]
       rw [Codes.lengthsIn_length, lengthsIn, List.getElem?_map, List.getElem?_range (by omega), ← hsize]
       rfl
-    · exact ⟨0, if_neg h, fun h' => absurd (h16iff.mp h'.1) h, fun _ => rfl⟩
+    · exact ⟨0, ite_eq_right h, fun h' => absurd (h16iff.mp h'.1) h, fun _ => rfl⟩
   rw [hx] at hspec
   dsimp only at hspec
   have lw := Window.lowest_toNat buf (k := width) (by omega)
@@ -433,17 +433,17 @@ theorem lengthsItem_ends {left total : UInt64} {i buf count k : UInt64} {input :
   unfold lengthsItem
   by_cases hend : total ≤ k
   · have hend' : total.toNat ≤ k.toNat := hend
-    rw [dif_pos hend]
+    rw [dite_eq_left hend]
     have e : done.length = total.toNat := by omega
     obtain ⟨b1, b2, b3, s3⟩ := keepBits_ends m i buf count
     refine ⟨rest, j, (mid.step.trans (s3.mono fun j h => .inr (.inr (.inr h)))).cast (Nat.add_zero _),
       mid.fewer, .inl ⟨done, ?_, e, ?_, ?_, ⟨by rw [b1, b2, b3]; exact hw.toBuffer⟩, by omega⟩⟩
-    · rw [hspec, readLengths_eq, if_pos e]
+    · rw [hspec, readLengths_eq, ite_eq_left e]
     · rw [Codes.lengthsIn_congr (fun i _ => s3.same _ (by omega)), ← e]; exact mid.lengths
     · rw [s3.same _ (by omega)]; exact mid.status
   · have hend' : k.toNat < total.toNat := Nat.lt_of_not_le hend
-    rw [dif_neg hend]
-    rw [readLengths_eq _ _ done, if_neg (by omega)] at hspec
+    rw [dite_eq_right hend]
+    rw [readLengths_eq _ _ done, ite_eq_right (by omega)] at hspec
     obtain ⟨entry, m1, j1, er, hr, _, hk1, s1⟩ := read_spec 127 buf rest m Codes.lengths
       (by decide) hl (.inl hc) (by rw [hlen]; decide)
       (hbuilt.congr (slots := 32) (by omega)
@@ -465,20 +465,20 @@ theorem lengthsItem_ends {left total : UInt64} {i buf count k : UInt64} {input :
     have hb15 : entry.toNat % 16 < 16 := Nat.mod_lt _ (by decide)
     have there := hw.there (entry.toNat % 16) (by omega)
     by_cases h0 : entry = 0
-    · rw [if_pos h0]
-      rw [if_pos (by rw [h0]; rfl)] at hr
+    · rw [ite_eq_left h0]
+      rw [ite_eq_left (by rw [h0]; rfl)] at hr
       exact mid1.refuse (by decide) (why := .badSymbol) rfl (by rw [hspec, hr])
     have h0' : entry.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp e)
-    rw [if_neg h0]
-    rw [if_neg h0'] at hr
+    rw [ite_eq_right h0]
+    rw [ite_eq_right h0'] at hr
     by_cases hc1 : count < entry &&& 15
     · have hc1' : count.toNat < (entry &&& 15).toNat := hc1
-      rw [if_pos hc1]
-      rw [if_pos (by omega)] at hr
+      rw [ite_eq_left hc1]
+      rw [ite_eq_left (by omega)] at hr
       exact mid1.refuse (by decide) (why := .truncated) rfl (by rw [hspec, hr])
     have hc1' : ¬ count.toNat < (entry &&& 15).toNat := hc1
-    rw [if_neg hc1]
-    rw [if_neg (by omega)] at hr
+    rw [ite_eq_right hc1]
+    rw [ite_eq_right (by omega)] at hr
     have shorter := Code.read_shorter hr
     have hsym : entry.toNat / 16 < 19 := hlen ▸ read_lt hr
     have w1 := hw.drop (k := entry &&& 15) (by omega) (ready' := 41) (by omega)
@@ -549,25 +549,25 @@ theorem counts_ends {input : List UInt8} {i buf count : UInt64} {rest : Bits}
   simp only [bind, Except.bind]
   rw [hw.number (k := 5) (by omega)]
   by_cases h5 : count.toNat < 5
-  · simp only [h5, if_true, show count.toNat < 14 by omega]
+  · simp only [h5, ite_true, show count.toNat < 14 by omega]
   have w2 := hw.drop (k := 5) (by omega) (ready' := 51) (by omega)
   have c2 := sub_toNat (x := count) (y := 5) (by omega)
   rw [e5] at w2 c2
-  simp only [h5, if_false]
+  simp only [h5, ite_false]
   rw [w2.number (k := 5) (by omega)]
   by_cases h10 : count.toNat < 10
-  · simp only [show (count - 5).toNat < 5 by omega, if_true, show count.toNat < 14 by omega]
+  · simp only [show (count - 5).toNat < 5 by omega, ite_true, show count.toNat < 14 by omega]
   have w3 := w2.drop (k := 5) (by omega) (ready' := 46) (by omega)
   have c3 := sub_toNat (x := count - 5) (y := 5) (by omega)
   rw [e5] at w3 c3
-  simp only [show ¬ (count - 5).toNat < 5 by omega, if_false]
+  simp only [show ¬ (count - 5).toNat < 5 by omega, ite_false]
   rw [w3.number (k := 4) (by omega)]
   by_cases h14 : count.toNat < 14
-  · simp only [show (count - 5 - 5).toNat < 4 by omega, if_true, h14]
-  simp only [show ¬ (count - 5 - 5).toNat < 4 by omega, if_false, h14, List.drop_drop, Nat.reduceAdd]
+  · simp only [show (count - 5 - 5).toNat < 4 by omega, ite_true, h14]
+  simp only [show ¬ (count - 5 - 5).toNat < 4 by omega, ite_false, h14, List.drop_drop, Nat.reduceAdd]
   by_cases h : buf.toNat % 2 ^ 5 + 257 ≤ 286
-  · rw [if_pos h, if_neg (by omega)]
-  · rw [if_neg h, if_pos (by omega)]
+  · rw [ite_eq_left h, ite_eq_right (by omega)]
+  · rw [ite_eq_right h, ite_eq_left (by omega)]
 
 /-- Codes that are accepted are acceptable. -/
 theorem codesOf_ok {literals distances : List Nat} {codes : LeanGz.Codes}
@@ -607,12 +607,12 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   unfold headerDynamic
   by_cases h14 : count < 14
   · have h14' : count.toNat < 14 := h14
-    rw [if_pos h14]
+    rw [ite_eq_left h14]
     exact .refuse hold fewer (by omega) (why := .truncated) rfl (failed (by
-      rw [hcodes, if_pos h14']; rfl))
+      rw [hcodes, ite_eq_left h14']; rfl))
   have h14' : ¬ count.toNat < 14 := h14
-  rw [if_neg h14]
-  rw [if_neg h14'] at hcodes
+  rw [ite_eq_right h14]
+  rw [ite_eq_right h14'] at hcodes
   dsimp only
   have lbound : ((buf &&& 31) + 257).toNat ≥ 257 := by
     have : (buf &&& 31).toNat ≤ 31 := by rw [UInt64.toNat_and]; exact Nat.and_le_right
@@ -632,12 +632,12 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   have there := hw.there 14 (by omega)
   by_cases h286 : 286 < (buf &&& 31) + 257
   · have h286' : 286 < ((buf &&& 31) + 257).toNat := h286
-    rw [dif_pos h286]
+    rw [dite_eq_left h286]
     exact .refuse hold fewer (by omega) (why := .badCodeLengths) rfl (failed (by
-      rw [hcodes, if_pos h286']; rfl))
+      rw [hcodes, ite_eq_left h286']; rfl))
   have h286' : ¬ 286 < ((buf &&& 31) + 257).toNat := h286
-  rw [dif_neg h286]
-  rw [if_neg h286'] at hcodes
+  rw [dite_eq_right h286]
+  rw [ite_eq_right h286'] at hcodes
   simp only [bind, Except.bind] at hcodes
   generalize rest.drop 14 = rest1 at w1 hdrop hcodes
   -- The lengths of the length code.
@@ -660,12 +660,12 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   simp only [readLengthCode, bind, Except.bind] at hcodes
   rcases hthrees with ⟨sent, rest2, h1, h2, h3, h4, h5⟩ | ⟨h1, h2⟩
   rotate_left
-  · rw [if_neg (by rw [h2]; decide)]
+  · rw [ite_eq_right (by rw [h2]; decide)]
     rw [h1] at hcodes
     exact ⟨hold.step (S2.note _ _), rest, fewer, .inr ⟨by
       show m2.rounds + _ + _ ≤ _; omega, .truncated, by
       show refusalOf (m2.now.work 3104) = _; rw [h2]; rfl, failed hcodes⟩⟩
-  rw [if_pos h2]
+  rw [ite_eq_left h2]
   rw [h1] at hcodes
   dsimp only at hcodes
   rw [← h5] at hcodes
@@ -678,12 +678,12 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   dsimp only [Mem.now_noteWork] at hcase s3 ⊢
   rcases hcase with ⟨rfl, hcomplete, hbuilt⟩ | ⟨rfl, hcomplete⟩
   rotate_left
-  · rw [if_pos rfl]
-    rw [if_neg hcomplete] at hcodes
+  · rw [ite_eq_left rfl]
+    rw [ite_eq_right hcomplete] at hcodes
     exact .refuse (rest := rest) (hold.step S3) fewer (by omega) (why := .badCodeLengths) rfl
       (failed hcodes)
-  rw [if_neg (by decide)]
-  rw [if_pos hcomplete] at hcodes
+  rw [ite_eq_right (by decide)]
+  rw [ite_eq_left hcomplete] at hcodes
   dsimp only at hcodes
   -- The lengths of the codes.
   generalize hlens : lengthsIn m2.now.work 2720 19 = lens at hcomplete hbuilt hcodes
@@ -710,11 +710,11 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   rcases hcase with ⟨all, g1, g2, g3, g4, g5, g6⟩ | ⟨g1, why, g2, g3⟩
   rotate_left
   · have : m4.now.work 3104 ≠ going := fun h => by rw [h] at g3; cases g3
-    rw [if_neg this]
+    rw [ite_eq_right this]
     rw [g2] at hcodes
     exact ⟨hold.step (S4.note _ _), rest3, by omega, .inr ⟨by
       show m4.rounds + _ + _ ≤ _; omega, why, g3, failed hcodes⟩⟩
-  rw [if_pos g4]
+  rw [ite_eq_left g4]
   rw [g1] at hcodes
   dsimp only at hcodes
   -- The tables of the codes.
@@ -760,7 +760,7 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   · rw [same _ (by omega) (by omega) (by omega)]; exact lasting.tail j h1 h2
   · rw [s5.same _ (by omega)]; exact g4
   · rw [same _ (by omega) (by omega) (by omega)]; exact hlast
-  · rw [if_neg (by decide)]; omega
+  · rw [ite_eq_right (by decide)]; omega
   · rw [hwhole, readBlock, hcodes]; rfl
 
 end LeanGz.Core.Inflate

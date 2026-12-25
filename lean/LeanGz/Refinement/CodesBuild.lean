@@ -59,7 +59,7 @@ theorem input (h : Step m m' k s) (i length : UInt64) (hi) :
 theorem set (h : Step m m' k s) (i v : UInt64) (hi) (hs : s i.toNat) :
     Step m (m'.setWork i v hi) k s :=
   ⟨h.rounds, h.before, h.output, fun j hj => by
-    rw [Mem.work_setWork, if_neg fun e => hj (by rw [e]; exact hs)]; exact h.same j hj,
+    rw [Mem.work_setWork, ite_eq_right fun e => hj (by rw [e]; exact hs)]; exact h.same j hj,
     fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
 
 theorem cast (h : Step m m' k s) (e : k = k') : Step m m' k' s := e ▸ h
@@ -175,12 +175,12 @@ theorem tally_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p
       rw [ha, hx]
       by_cases hj' : lengths.getD i.toNat 0 = j
       · subst hj'
-        rw [if_pos rfl, if_pos rfl]
+        rw [ite_eq_left rfl, ite_eq_left rfl]
         have h1 := hc _ hj
         have h2 : (lengths.take i.toNat).count (lengths.getD i.toNat 0) ≤ i.toNat :=
           Nat.le_trans (List.count_le_length) (by rw [List.length_take]; omega)
         rw [UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
-      · rw [if_neg (by omega), if_neg hj']; rfl
+      · rw [ite_eq_right (by omega), ite_eq_right hj']; rfl
   · rintro i _ _ _ m' _ ⟨hi, hs, hc⟩
     have : i.toNat = count.toNat := by simpa using hi
     rw [this] at hs hc
@@ -260,7 +260,7 @@ theorem measure_ends {α : Type} (lengths : List Nat) (hs : lengths.length < 2 ^
     have a0 := h.at_ (i := i) (by omega)
     simp only [UInt64.reduceToNat] at a32 a16
     have hk : (m'.now.work (aux + (32 + i)).toNat).toNat = countOf lengths i.toNat := by
-      rw [a32, hr _ (Nat.le_refl _) (by omega), hc _ (by omega), countOf, if_neg (by omega)]
+      rw [a32, hr _ (Nat.le_refl _) (by omega), hc _ (by omega), countOf, ite_eq_right (by omega)]
     have big := firstWord_le lengths i.toNat
     have small := placeOf_le lengths (i.toNat + 1)
     have whole : (firstWord lengths i.toNat + countOf lengths i.toNat) * 2 ^ (16 - i.toNat) ≤
@@ -286,19 +286,19 @@ theorem measure_ends {α : Type} (lengths : List Nat) (hs : lengths.length < 2 ^
       by_cases hki : k = i.toNat
       · subst hki
         refine ⟨?_, ?_, ?_⟩
-        · rw [if_pos rfl]
+        · rw [ite_eq_left rfl]
           show ((value + m'.now.work (aux + (32 + i)).toNat) <<< (16 - i)).toNat = _
           rw [UInt64.toNat_shiftLeft, s16, sum, Nat.mod_eq_of_lt (show 16 - i.toNat < 64 by omega),
             Nat.shiftLeft_eq]
           exact Nat.mod_eq_of_lt (by omega)
-        · rw [if_neg (by omega), if_pos rfl, ← hp, ← hv, UInt64.ofNat_toNat, UInt64.ofNat_toNat]
-        · rw [if_neg (by omega), if_neg (by omega), if_pos rfl, hp]
-      · rw [if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-          if_neg (by omega), if_neg (by omega), if_neg (by omega), if_neg (by omega),
-          if_neg (by omega)]
+        · rw [ite_eq_right (by omega), ite_eq_left rfl, ← hp, ← hv, UInt64.ofNat_toNat, UInt64.ofNat_toNat]
+        · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left rfl, hp]
+      · rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+          ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
+          ite_eq_right (by omega)]
         exact hd k k1 (by omega)
     · simp only [Mem.work_setWork, a32, a16, a0]
-      rw [if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
       exact hr j (by omega) j2
     · refine Step.cast ((((hst.tick.note _ _).set _ _ _ ?_).set _ _ _ ?_).set _ _ _ ?_) (by omega)
       · rw [a32]; omega
@@ -347,7 +347,7 @@ theorem placeIn_inj (hs : lengths.getD s 0 ≠ 0) (ht : lengths.getD t 0 ≠ 0)
 theorem exists_place {k j : Nat} (h1 : placeOf lengths k ≤ j) (h2 : j < placeOf lengths (k + 1)) :
     k ≠ 0 ∧ ∃ s, lengths.getD s 0 = k ∧ placeIn lengths s = j := by
   rw [placeOf] at h2
-  refine ⟨fun e => by rw [e, countOf, if_pos rfl] at h2; rw [e] at h1; omega, ?_⟩
+  refine ⟨fun e => by rw [e, countOf, ite_eq_left rfl] at h2; rw [e] at h1; omega, ?_⟩
   obtain ⟨s, e, hr⟩ := exists_rank (lengths := lengths) (n := k) (r := j - placeOf lengths k) (by omega)
   exact ⟨s, e, by rw [placeIn, e, hr]; omega⟩
 
@@ -407,14 +407,14 @@ theorem sort_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p 
     have step := fun k => take_succ_count (lengths := lengths) (s := i.toNat) k (by omega)
     simp only [Mem.withWork_eq, Mem.now_noteWork, Mem.now_tick]
     by_cases hz : lengthOf (m'.now.work (first + i).toNat) = 0
-    · rw [if_pos hz]
+    · simp only [hz, ↓reduceIte]
       have hz' : lengths.getD i.toNat 0 = 0 := by rw [← hx, hz]; rfl
       refine ⟨by omega, hsucc ▸ hst.tick.note _ _, fun k k1 k2 => ?_, fun s hs' hs0 => ?_⟩
-      · rw [hsucc, step k, if_neg (by omega)]; exact hn k k1 k2
+      · rw [hsucc, step k, ite_eq_right (by omega)]; exact hn k k1 k2
       · refine hd s ?_ hs0
         have : s ≠ i.toNat := fun e => hs0 (e ▸ hz')
         omega
-    · rw [if_neg hz]
+    · simp only [hz, ↓reduceIte]
       have hz' : lengths.getD i.toNat 0 ≠ 0 := fun e => hz (UInt64.toNat_inj.mp (hx.trans e))
       have h16 := hle i.toNat
       have ha := h.address 32 (lengthOf (m'.now.work (first + i).toNat)) (by
@@ -427,7 +427,9 @@ theorem sort_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p 
       rw [hpl, ← ha] at hk
       have hroom : placeIn lengths i.toNat < lengths.length :=
         Nat.lt_of_lt_of_le ((placeIn_lt_iff hz' 16).mpr h16) (placeOf_le lengths 16)
-      rw [dif_pos (UInt64.lt_iff_toNat_lt.mpr (by rw [hk]; omega))]
+      have fits : m'.now.work (aux + (32 + lengthOf (m'.now.work (first + i).toNat))).toNat <
+          slots := UInt64.lt_iff_toNat_lt.mpr (by rw [hk]; omega)
+      simp only [fits, ↓reduceDIte]
       have hb := h.address 48 (m'.now.work
         (aux + (32 + lengthOf (m'.now.work (first + i).toNat))).toNat) (by
           rw [hk]; simp only [UInt64.reduceToNat]; omega)
@@ -441,23 +443,23 @@ theorem sort_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p 
         exact (((hst.tick.note _ _).note _ _).set _ _ _ (by rw [ha]; omega)).set _ _ _
           (by rw [hb]; omega)
       · simp only [Mem.work_setWork, Mem.now_noteWork, Mem.now_tick]
-        rw [hsucc, step k, hb, if_neg (by omega), ha]
+        rw [hsucc, step k, hb, ite_eq_right (by omega), ha]
         by_cases hki : lengths.getD i.toNat 0 = k
         · subst hki
-          rw [if_pos rfl, if_pos rfl, ← ha, UInt64.toNat_add, hk, UInt64.toNat_one,
+          rw [ite_eq_left rfl, ite_eq_left rfl, ← ha, UInt64.toNat_add, hk, UInt64.toNat_one,
             Nat.mod_eq_of_lt (by omega), ← hpl, Nat.add_assoc]
-        · rw [if_neg (by omega), if_neg hki]; exact hn k k1 k2
+        · rw [ite_eq_right (by omega), ite_eq_right hki]; exact hn k k1 k2
       · simp only [Mem.work_setWork, Mem.now_noteWork, Mem.now_tick]
         rw [hb]
         by_cases hsi : s = i.toNat
-        · subst hsi; rw [if_pos rfl, hent]
-        · rw [if_neg (fun e => hsi (placeIn_inj hs0 hz' (by omega))), ha, if_neg (by omega)]
+        · subst hsi; rw [ite_eq_left rfl, hent]
+        · rw [ite_eq_right (fun e => hsi (placeIn_inj hs0 hz' (by omega))), ha, ite_eq_right (by omega)]
           exact hd s (by omega) hs0
   · rintro i _ _ _ m' _ ⟨hi, hst, hn, hd⟩
     have : i.toNat = count.toNat := by simpa using hi
     rw [this] at hst hn hd
     refine ⟨hst, fun k k1 k2 => ?_, fun s hs => hd s (hlen ▸ lt_of_getD hs) hs⟩
-    rw [hn k k1 k2, List.take_of_length_le (by omega), placeOf, countOf, if_neg (by omega)]
+    rw [hn k k1 k2, List.take_of_length_le (by omega), placeOf, countOf, ite_eq_right (by omega)]
 
 /-! ## The main table -/
 
@@ -555,7 +557,7 @@ theorem place_ends {lengths : List Nat} (n' k stop : UInt64) (m : Mem n c w)
       simp only [UInt64.reduceToNat]; omega)
     have vsucc : (value + 1).toNat = value.toNat + 1 := by
       rw [UInt64.toNat_add, UInt64.toNat_one, Nat.mod_eq_of_lt (by omega)]
-    rw [dif_pos (UInt64.lt_iff_toNat_lt.mpr (by omega))]
+    rw [dite_eq_left (UInt64.lt_iff_toNat_lt.mpr (by omega))]
     simp only [Mem.now_tick]
     obtain ⟨hn0, s, hs1, hs2⟩ := exists_place (lengths := lengths) (k := n'.toNat) (j := i.toNat)
       (by omega) (by omega)
@@ -580,9 +582,9 @@ theorem place_ends {lengths : List Nat} (n' k stop : UInt64) (m : Mem n c w)
       rw [hto, hsucc]
       have iff_ := index_iff (i := j) (by omega) hsh hfit hj
       by_cases hji : j = (reversed (value <<< (16 - n'))).toNat
-      · rw [if_pos (by omega)]
+      · rw [ite_eq_left (by omega)]
         exact .inl ⟨s, by omega, ⟨hs0, by rw [hs1, iff_.mp hji, hval]⟩, hent⟩
-      · rw [if_neg (by omega)]
+      · rw [ite_eq_right (by omega)]
         rcases htab j hj with ⟨t, t1, t2, t3⟩ | ⟨z, t1⟩
         · exact .inl ⟨t, by omega, t2, t3⟩
         · refine .inr ⟨z, fun t t2 t3 => ?_⟩
@@ -647,11 +649,11 @@ theorem double_ends (pairs : UInt64) (m : Mem n c w) (h : Room w main aux p slot
     · simp only [Mem.work_setWork, Mem.now_noteWork, Mem.now_tick]
       rw [t1, i1, hto, hi]
       by_cases j1 : j = 2 * k + 1
-      · rw [if_pos (by omega), hst.same _ (by omega)]; congr 1; omega
-      · rw [if_neg (by omega)]
+      · rw [ite_eq_left (by omega), hst.same _ (by omega)]; congr 1; omega
+      · rw [ite_eq_right (by omega)]
         by_cases j0 : j = 2 * k
-        · rw [if_pos (by omega), hst.same _ (by omega)]; congr 1; omega
-        · rw [if_neg (by omega)]; exact hd j (by omega)
+        · rw [ite_eq_left (by omega), hst.same _ (by omega)]; congr 1; omega
+        · rw [ite_eq_right (by omega)]; exact hd j (by omega)
   · rintro i to _ _ m' _ ⟨k, hi, hto, hk, hst, hd⟩
     have : k = pairs.toNat := by simpa using hk
     subst this
@@ -729,8 +731,8 @@ theorem fill_ends {lengths : List Nat} (m : Mem n c w) (h : Room w main aux p sl
     refine .inr ⟨?_, fun _ h => absurd h (Nat.not_lt_zero _)⟩
     rw [← hm0, Mem.work_setWork, Mem.work_setWork, one]
     by_cases hi1 : i = 1
-    · rw [if_pos (by omega)]; rfl
-    · rw [if_neg (by omega), if_pos (by omega)]; rfl
+    · rw [ite_eq_left (by omega)]; rfl
+    · rw [ite_eq_right (by omega), ite_eq_left (by omega)]; rfl
   obtain ⟨k1, k2, k3⟩ := keep s0
   have hstop : (m0.now.work (aux + 33).toNat).toNat = placeOf lengths 2 := by
     rw [a33]; exact k3 1 (by decide) (by decide)
@@ -841,20 +843,20 @@ theorem verdict_eq {lengths : List Nat} (hl : ∀ x ∈ lengths, x ≤ longestWo
   by_cases h1 : value = 65536
   · have : value.toNat = 65536 := by rw [h1]; rfl
     have hc : Complete lengths := by show used lengths = 2 ^ longestWord; omega
-    rw [if_pos h1, if_pos hc]
+    rw [ite_eq_left h1, ite_eq_left hc]
   · have h1' : value.toNat ≠ 65536 := fun e => h1 (UInt64.toNat_inj.mp e)
     have hc : ¬ Complete lengths := by show ¬ used lengths = 2 ^ longestWord; omega
-    rw [if_neg h1, if_neg hc]
+    rw [ite_eq_right h1, ite_eq_right hc]
     by_cases h2 : value = total <<< 15
     · have := congrArg UInt64.toNat h2
-      rw [if_pos h2]
+      rw [ite_eq_left h2]
       by_cases h3 : total ≤ 1
       · have := UInt64.le_iff_toNat_le.mp h3
         simp only [UInt64.reduceToNat] at this
-        rw [if_pos h3, if_pos (few.mpr ⟨by omega, by omega⟩)]
-      · rw [if_neg h3, if_neg fun h => h3 (UInt64.le_iff_toNat_le.mpr (by
+        rw [ite_eq_left h3, ite_eq_left (few.mpr ⟨by omega, by omega⟩)]
+      · rw [ite_eq_right h3, ite_eq_right fun h => h3 (UInt64.le_iff_toNat_le.mpr (by
           have := (few.mp h).2; simp only [UInt64.reduceToNat]; omega))]
-    · rw [if_neg h2, if_neg fun h => h2 (UInt64.toNat_inj.mp (by
+    · rw [ite_eq_right h2, ite_eq_right fun h => h2 (UInt64.toNat_inj.mp (by
         have := (few.mp h).1; omega))]
 
 theorem judged_ne {lengths : List Nat} :
@@ -924,7 +926,7 @@ theorem build_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p
   split
   · next h0 =>
     refine ⟨?_, fun hn => absurd h0 hn, _, ?_, st3.set _ _ _ (by omega)⟩
-    · rw [Mem.work_setWork, if_pos rfl, h0]
+    · rw [Mem.work_setWork, ite_eq_left rfl, h0]
     · omega
   · next h0 =>
     have ok := judged_ne.mp h0
@@ -940,14 +942,14 @@ theorem build_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p
     obtain ⟨⟨k, hk, fst⟩, ft⟩ := fill_ends m4 h hl hu (by omega) hs hm4 ss sp
     generalize fill m4 h = m5 at fst ft ⊢
     have st5 := (st3.trans (sst.mono fun j hj => by omega)).trans (fst.mono fun j hj => .inl hj)
-    refine ⟨by rw [Mem.work_setWork, if_pos rfl], fun _ => ?_, _, ?_, st5.set _ _ _ (by omega)⟩
+    refine ⟨by rw [Mem.work_setWork, ite_eq_left rfl], fun _ => ?_, _, ?_, st5.set _ _ _ (by omega)⟩
     · have b5 : Built m5.now.work main.toNat aux.toNat p.toNat lengths :=
         ⟨ft, ⟨fun k k1 k2 => by rw [fst.same _ (by omega)]; exact hm4.limit k k1 k2,
           fun k k1 k2 => by rw [fst.same _ (by omega)]; exact hm4.shift k k1 k2⟩,
           fun s hs0 => by rw [fst.same _ (by omega)]; exact ss s hs0⟩
       exact b5.congr (slots := slots.toNat) (by omega)
-        (fun j j1 j2 => by rw [Mem.work_setWork, if_neg (by omega)])
-        (fun j j1 j2 => by rw [Mem.work_setWork, if_neg (by omega)])
+        (fun j j1 j2 => by rw [Mem.work_setWork, ite_eq_right (by omega)])
+        (fun j j1 j2 => by rw [Mem.work_setWork, ite_eq_right (by omega)])
     · omega
 
 end LeanGz.Core.Codes

@@ -125,7 +125,38 @@ pub(crate) fn stack_of(call: &mut dyn FnMut()) -> usize {
     size.saturating_sub(unused.count())
 }
 
-/// Instructions retired so far, from performance counter 0. It has 32 bits, and then starts again at 0.
+/// Sets performance counter 0 back to 0, and forgets that it went past its 32 bits.
+pub(crate) fn restart_counter() {
+    // SAFETY: the program owns the performance monitor, and these registers affect no memory.
+    unsafe {
+        asm!(
+            "msr pmcr_el0, {reset}", // On, and every event counter at 0.
+            "isb",
+            "msr pmovsclr_el0, {zero}",
+            "isb",
+            reset = in(reg) 3_u64,
+            zero = in(reg) 1_u64,
+            options(nostack, preserves_flags),
+        );
+    }
+}
+
+/// Whether performance counter 0 went past its 32 bits since it was set back.
+pub(crate) fn counter_overflowed() -> bool {
+    let flags: u64;
+    // SAFETY: the program owns the performance monitor, and this only reads a register.
+    unsafe {
+        asm!(
+            "mrs {flags}, pmovsclr_el0",
+            flags = lateout(reg) flags,
+            options(nostack, preserves_flags),
+        );
+    }
+    flags & 1 != 0
+}
+
+/// Instructions retired so far, from performance counter 0. It has 32 bits, and
+/// [`counter_overflowed`] says whether that was too few.
 pub(crate) fn retired() -> u64 {
     /// The architectural event "instruction architecturally executed".
     const INST_RETIRED: u64 = 8;

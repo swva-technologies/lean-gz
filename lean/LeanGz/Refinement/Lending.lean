@@ -136,7 +136,7 @@ theorem log_returned : (m.returned source start base r hs hc hw).log =
 /-- The words that were not lent. -/
 theorem work_returned_other {j : Nat} (hj : j < base ∨ base + w'.toNat ≤ j) :
     (m.returned source start base r hs hc hw).now.work j = m.now.work j := by
-  refine if_neg ?_
+  refine ite_eq_right ?_
   rintro ⟨h1, ⟨region, store, first, length⟩, ha, rfl, _, p, ⟨h2, h3⟩, h4⟩
   have := r.inside _ ha
   simp only [Access.Inside] at this h2 h3
@@ -178,7 +178,7 @@ theorem output_returned {b : UInt64} (hb : r.before = m.seen b) :
 theorem output_returned_none (h0 : c'.toNat = 0) :
     (m.returned source start base r hs hc hw).now.output = m.now.output := by
   funext p
-  refine if_neg ?_
+  refine ite_eq_right ?_
   rintro ⟨⟨region, store, first, length⟩, ha, rfl, _, h2, h3⟩
   have := r.inside _ ha
   simp only [Access.Inside] at this h2 h3

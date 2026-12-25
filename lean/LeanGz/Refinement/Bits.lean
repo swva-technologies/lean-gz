@@ -13,7 +13,7 @@ ones of the input, so a number or a code word can be taken from it.
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step)
+open LeanGz.Core.Codes (size Step)
 
 variable {n c : UInt64}
 
@@ -269,8 +269,8 @@ theorem refill_ends (t : Input n) (i buf count : UInt64) (m : Mem n c size)
       Window t.bytes 56 i' buf' count' rest ∧ Step m m' 0 (fun _ => False) := by
   by_cases hi : i < safe n
   · obtain ⟨i', buf', count', m', e, hw, _, hs⟩ := refillWord_ends t i buf count m (safe_le hi) hb
-    exact ⟨i', buf', count', m', fun next => (dif_pos hi).trans (e next), hw, hs⟩
+    exact ⟨i', buf', count', m', fun next => (dite_eq_left hi).trans (e next), hw, hs⟩
   · obtain ⟨i', buf', count', m', e, hw, hs⟩ := refillEnd_ends t.bytes t.sized i buf count m hi hb ht
-    exact ⟨i', buf', count', m', fun next => (dif_neg hi).trans (e next), hw, hs⟩
+    exact ⟨i', buf', count', m', fun next => (dite_eq_right hi).trans (e next), hw, hs⟩
 
 end LeanGz.Core.Inflate

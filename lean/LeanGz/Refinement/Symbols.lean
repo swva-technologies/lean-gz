@@ -10,7 +10,7 @@ up to the call's limit.
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step Built read_spec)
+open LeanGz.Core.Codes (size Step Built read_spec)
 
 variable {n c : UInt64} {input : List UInt8} {old : Nat → UInt8} {first : Nat} {d : Decoded}
   {stop : UInt64} {a b bits : Nat} {words : Nat → UInt64} {codes : LeanGz.Codes}
@@ -137,18 +137,18 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
       Left input old first d stop.toNat a b bits 1 words (answer m1 status) := fun h1 h2 =>
     mid1.refuse (by decide) h1 (by rw [readItems_eq, h2])
   by_cases h0 : entry = 0
-  · rw [if_pos h0]
-    exact refuse (why := .badSymbol) rfl (by rw [readItem, hr, if_pos (by rw [h0]; rfl)])
+  · rw [ite_eq_left h0]
+    exact refuse (why := .badSymbol) rfl (by rw [readItem, hr, ite_eq_left (by rw [h0]; rfl)])
   have h0' : entry.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp e)
-  rw [if_neg h0]
-  rw [if_neg h0'] at hr
+  rw [ite_eq_right h0]
+  rw [ite_eq_right h0'] at hr
   dsimp only
   rw [lacks_eq he (by omega), eb]
   by_cases hc1 : count.toNat < entry.toNat % 16
-  · simp only [hc1, decide_true, if_true]
-    exact refuse (why := .truncated) rfl (by rw [readItem, hr, if_pos (ht.mpr hc1)])
-  simp only [hc1, decide_false, if_false, Bool.false_eq_true]
-  rw [if_neg fun h => hc1 (ht.mp h)] at hr
+  · simp only [hc1, decide_true, ite_true]
+    exact refuse (why := .truncated) rfl (by rw [readItem, hr, ite_eq_left (ht.mpr hc1)])
+  simp only [hc1, decide_false, ite_false, Bool.false_eq_true]
+  rw [ite_eq_right fun h => hc1 (ht.mp h)] at hr
   have shorter := Code.read_shorter hr
   have w1 := hw.drop (k := entry &&& 15) (by omega) (ready' := 33) (by omega)
   have ec1 := sub_toNat (x := count) (y := entry &&& 15) (by omega)
@@ -165,19 +165,19 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
   have goal := mid1.goal
   by_cases hlit : entry < 4096
   · have hlit' : entry.toNat < 4096 := hlit
-    rw [if_pos hlit]
+    rw [ite_eq_left hlit]
     have hitem : readItem ⟨codeOf ll, codeOf dl⟩ rest =
         .ok (.literal (entry >>> 4).toUInt8, rest1) := by
       rw [readItem, hr]
       dsimp only
-      rw [if_pos (by omega), ← es]
+      rw [ite_eq_left (by omega), ← es]
       congr 3
     rw [readItems_eq, hitem] at goal
     dsimp only at goal
     by_cases hlt : o < stop
     · have hlt' : o.toNat < stop.toNat := hlt
-      rw [dif_pos hlt]
-      rw [if_neg (by omega)] at goal
+      rw [dite_eq_left hlt]
+      rw [ite_eq_right (by omega)] at goal
       have eo : (o + 1).toNat = o.toNat + 1 :=
         toNat_add_of_le (z := stop) (by simp only [UInt64.reduceToNat]; omega)
       refine ⟨out.push (entry >>> 4).toUInt8, rest1, ⟨?_, ?_, mid1.holds.byte _ _ _ _ written,
@@ -189,11 +189,11 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
         omega
       · rw [Array.size_push]; omega
     · have hge : stop.toNat ≤ o.toNat := Nat.le_of_not_lt hlt
-      rw [dif_neg hlt]
+      rw [dite_eq_right hlt]
       by_cases hsc : stop < c
       · have hsc' : stop.toNat < c.toNat := hsc
-        rw [if_pos hsc]
-        rw [if_neg (by omega)] at goal
+        rw [ite_eq_left hsc]
+        rw [ite_eq_right (by omega)] at goal
         refine Middle.more (codes := ⟨codeOf ll, codeOf dl⟩) mid1.holds written (by omega) mid1.same
           fewer paid (by decide) hw.toBuffer tables (.inl rfl) (by simp only [UInt64.toNat_zero]; omega)
           mid1.goal ?_
@@ -202,19 +202,19 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
         rw [← goal, Array.size_push] at this
         omega
       · have hsc' : c.toNat ≤ stop.toNat := Nat.le_of_not_lt hsc
-        rw [if_neg hsc]
+        rw [ite_eq_right hsc]
         refine mid1.refuse (why := .outputFull) (by decide) rfl ?_
         rw [readItems_eq, hitem]
-        exact if_pos (by omega)
+        exact ite_eq_left (by omega)
   · have hlit' : ¬ entry.toNat < 4096 := hlit
-    rw [if_neg hlit]
+    rw [ite_eq_right hlit]
     by_cases hend : entry >>> 4 = 256
-    · rw [if_pos hend]
+    · rw [ite_eq_left hend]
       have hend' : entry.toNat / 16 = 256 := by rw [← es, hend]; rfl
       have hitem : readItem ⟨codeOf ll, codeOf dl⟩ rest = .ok (.finish, rest1) := by
         rw [readItem, hr]
         dsimp only
-        rw [if_neg (by omega), if_pos hend']
+        rw [ite_eq_right (by omega), ite_eq_left hend']
       rw [readItems_eq, hitem] at goal
       obtain ⟨k1, k2⟩ := keep_ends m1 i buf1 count1 o 0 0 0
       have k0 : (keep m1 i buf1 count1 o 0 0 0).rounds = m1.rounds := k2.rounds
@@ -224,7 +224,7 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
       · rw [← written, UInt64.ofNat_toNat]
         exact ⟨i, buf1, count1, k1, w1.toBuffer⟩
     · have hend' : entry.toNat / 16 ≠ 256 := fun e => hend (UInt64.toNat_inj.mp (es.trans e))
-      rw [if_neg hend]
+      rw [ite_eq_right hend]
       have base1 : Bases m1.now.work := by
         constructor
         · intro k e hk'
@@ -238,7 +238,7 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
       have hitem : readItem ⟨codeOf ll, codeOf dl⟩ rest = readCopy (codeOf dl) (entry.toNat / 16) rest1 := by
         rw [readItem, hr]
         dsimp only
-        rw [if_neg (by omega), if_neg hend']
+        rw [ite_eq_right (by omega), ite_eq_right hend']
       obtain ⟨m2, k', hk', s2, hcase⟩ := readMatch_ends enough (entry >>> 4 - 257) m1
         (fun why m => (Round.stop (answer m why) : Round n c size (Under stop) (Mem n c size) left))
         (fun length distance buf count m =>
@@ -270,12 +270,12 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
         have esub := sub_toNat h
         by_cases hd : 1 ≤ distance ∧ distance ≤ o
         · have hd' : 1 ≤ distance.toNat ∧ distance.toNat ≤ o.toNat := hd
-          rw [dif_pos hd]
-          rw [if_neg (by omega)] at goal2
+          rw [dite_eq_left hd]
+          rw [ite_eq_right (by omega)] at goal2
           by_cases hl : length ≤ stop - o
           · have hl' : length.toNat ≤ (stop - o).toNat := hl
-            rw [dif_pos hl]
-            rw [if_neg (by omega)] at goal2
+            rw [dite_eq_left hl]
+            rw [ite_eq_right (by omega)] at goal2
             have r := copyBack_ends output o distance length m2 hd' (by omega)
             have eo : (o + length).toNat = o.toNat + length.toNat :=
               toNat_add_of_le (z := stop) (by omega)
@@ -293,17 +293,17 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
             · rw [copyMatch_size]; omega
           · have hl' : ¬ length.toNat ≤ (stop - o).toNat := hl
             have ec := sub_toNat (x := c) (y := o) (by omega)
-            rw [dif_neg hl]
+            rw [dite_eq_right hl]
             by_cases hfull : c - o < length
             · have hfull' : (c - o).toNat < length.toNat := hfull
-              rw [if_pos hfull]
+              rw [ite_eq_left hfull]
               refine mid2.refuse (why := .outputFull) (by decide) rfl ?_
               rw [readItems_eq, hitem]
               dsimp only
-              rw [if_neg (by omega), if_pos (by omega)]
+              rw [ite_eq_right (by omega), ite_eq_left (by omega)]
             · have hfull' : length.toNat ≤ (c - o).toNat := Nat.le_of_not_lt hfull
-              rw [if_neg hfull]
-              rw [if_neg (by omega)] at goal2
+              rw [ite_eq_right hfull]
+              rw [ite_eq_right (by omega)] at goal2
               have r := copyBack_ends output o distance (stop - o) m2 hd' (by omega)
               generalize copyBack output o distance (stop - o) m2 _ _ = m3 at r ⊢
               rw [written] at r
@@ -326,10 +326,10 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
                 rw [← goal2, copyMatch_size] at this
                 omega
         · have hd' : ¬ (1 ≤ distance.toNat ∧ distance.toNat ≤ o.toNat) := hd
-          rw [dif_neg hd]
+          rw [dite_eq_right hd]
           refine mid2.refuse (why := .distanceTooFar) (by decide) rfl ?_
           rw [readItems_eq, hitem]
-          exact if_pos (by omega)
+          exact ite_eq_left (by omega)
 
 /-- **Symbols**, from the middle of a block. -/
 theorem symbols_ends (t : Input n) (output : Output c) (i buf count o : UInt64) (m : Mem n c size)
@@ -357,13 +357,13 @@ theorem symbols_ends (t : Input n) (output : Output c) (i buf count o : UInt64) 
       item_ends _ output _ _ _ o _ hc h (mid1.step hs (by omega) (fun _ h => h.elim) (fun h => h))
         hw he hbase tables (by omega)
     by_cases hi : i < safe n
-    · rw [dif_pos hi]
+    · rw [dite_eq_left hi]
       obtain ⟨i', buf', count', m', e1, h1, h2, h3⟩ := refillWord_ends t i buf count m.tick (safe_le hi) hb
       rw [e1]
       have g := goes h1 (enough := true) (fun _ => h2) h3
       generalize item _ _ _ _ _ _ _ _ _ = r at g ⊢
       cases r <;> exact g
-    · rw [dif_neg hi]
+    · rw [dite_eq_right hi]
       obtain ⟨i', buf', count', m', e1, h1, h3⟩ := refillEnd_ends t.bytes t.sized i buf count m.tick hi hb
         (fun j h1 h2 => by rw [mid1.same _ (by unfold Scratch; omega)]; exact htail j h1 h2)
       rw [e1]
@@ -405,23 +405,23 @@ theorem goOnCompressed_ends (t : Input n) (output : Output c) (m : Mem n c size)
     generalize (((((m.noteWork inputAt _).noteWork bufferAt _).noteWork countAt _).noteWork
       writtenAt _).noteWork leftAt _).noteWork distanceAt _ = m1 at s0 ⊢
     have h : o.toNat ≤ stop.toNat := by omega
-    rw [dif_pos (show o ≤ stop from h)]
+    rw [dite_eq_left (show o ≤ stop from h)]
     have hold1 := hold.step s0
     have r1 := s0.rounds
     have same1 : ∀ j, ¬ Scratch j → m1.now.work j = m.now.work j := fun j _ => s0.same j (fun h => h)
     have status1 := (s0.same 3104 (fun h => h)).trans status
     by_cases h0 : left = 0
-    · rw [if_pos h0]
+    · rw [ite_eq_left h0]
       subst h0
       exact symbols_ends t output i buf count o m1 hs hc h ⟨ho, room, hold1, same1, status1, goal,
         Nat.le_refl _, by omega⟩ hb hbase htail tables
     · have h0' : left.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp e)
       have hd' : 1 ≤ distance.toNat ∧ distance.toNat ≤ o.toNat := by omega
       have es := sub_toNat h
-      rw [if_neg h0, dif_pos (show 1 ≤ distance ∧ distance ≤ o from hd')]
+      rw [ite_eq_right h0, dite_eq_left (show 1 ≤ distance ∧ distance ≤ o from hd')]
       by_cases hl : left ≤ stop - o
       · have hl' : left.toNat ≤ (stop - o).toNat := hl
-        rw [dif_pos hl]
+        rw [dite_eq_left hl]
         have r := copyBack_ends output o distance left m1 hd' (by omega)
         have eo : (o + left).toNat = o.toNat + left.toNat :=
           toNat_add_of_le (z := stop) (by omega)
@@ -436,7 +436,7 @@ theorem goOnCompressed_ends (t : Input n) (output : Output c) (m : Mem n c size)
         · rw [r.work]; exact status1
         · rw [copyMatch_size]; omega
       · have hl' : ¬ left.toNat ≤ (stop - o).toNat := hl
-        rw [dif_neg hl]
+        rw [dite_eq_right hl]
         have r := copyBack_ends output o distance (stop - o) m1 hd' (by omega)
         generalize copyBack output o distance (stop - o) m1 _ _ = m2 at r ⊢
         rw [ho] at r

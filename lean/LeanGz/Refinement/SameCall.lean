@@ -186,7 +186,7 @@ end Codes
 
 namespace Inflate
 
-open Codes (size)
+open LeanGz.Core.Codes (size)
 
 variable {m : Mem n c size}
 

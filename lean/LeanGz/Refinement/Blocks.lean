@@ -11,7 +11,7 @@ codes leave the state that the block starts from, or the specification's refusal
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step Built lengthsIn)
+open LeanGz.Core.Codes (size Step Built lengthsIn)
 
 variable {n c : UInt64} {input : List UInt8} {old : Nat → UInt8} {first : Nat} {d : Decoded}
   {stop : UInt64} {a b : Nat}
@@ -57,7 +57,7 @@ theorem goOnStored_ends (t : Input n) (output : Output c) (m : Mem n c size)
     have es := sub_toNat (x := stop) (y := o) (by omega)
     have hguard : i ≤ n ∧ left ≤ n - i ∧ o ≤ stop := by
       refine ⟨?_, ?_, ?_⟩ <;> rw [UInt64.le_iff_toNat_le] <;> omega
-    rw [dif_pos hguard]
+    rw [dite_eq_left hguard]
     have hold1 := hold.step s0
     have r1 := s0.rounds
     have same1 : ∀ j, ¬ Scratch j → m1.now.work j = m.now.work j := fun j _ => s0.same j (fun h => h)
@@ -68,7 +68,7 @@ theorem goOnStored_ends (t : Input n) (output : Output c) (m : Mem n c size)
     rw [← hrest] at lrest
     by_cases hl : left ≤ stop - o
     · have hl' : left.toNat ≤ (stop - o).toNat := hl
-      rw [dif_pos hl]
+      rw [dite_eq_left hl]
       have r := copyInput_ends t output left i o m1 (by constructor <;> omega)
       generalize copyInput t output left i o m1 _ = m2 at r ⊢
       rw [ho] at r
@@ -92,7 +92,7 @@ theorem goOnStored_ends (t : Input n) (output : Output c) (m : Mem n c size)
       · rw [es2, ← ho, ← eo, UInt64.ofNat_toNat]; exact k1
       · rw [← ei]; exact Buffer.empty (by omega)
     · have hl' : ¬ left.toNat ≤ (stop - o).toNat := hl
-      rw [dif_neg hl]
+      rw [dite_eq_right hl]
       have r := copyInput_ends t output (stop - o) i o m1 (by constructor <;> omega)
       generalize copyInput t output (stop - o) i o m1 _ = m2 at r ⊢
       rw [ho] at r
@@ -217,24 +217,24 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
   have t32 := w1.there 32 (by omega)
   by_cases h32 : count1 < 32
   · have h32' : count1.toNat < 32 := h32
-    rw [if_pos h32]
+    rw [ite_eq_left h32]
     refine refuse (why := .truncated) rfl ?_
     rw [stored, n1]
     by_cases h16 : count1.toNat < 16
-    · rw [if_pos h16]; rfl
-    · rw [if_neg h16]
+    · rw [ite_eq_left h16]; rfl
+    · rw [ite_eq_right h16]
       simp only [bind, Except.bind]
-      rw [takeNumber_eq, List.length_drop, if_pos (by omega)]
+      rw [takeNumber_eq, List.length_drop, ite_eq_left (by omega)]
   have h32' : ¬ count1.toNat < 32 := h32
-  rw [if_neg h32]
-  rw [if_neg (by omega)] at n1
+  rw [ite_eq_right h32]
+  rw [ite_eq_right (by omega)] at n1
   have w2 := w1.drop (k := 16) (by simp only [UInt64.reduceToNat]; omega) (ready' := 30)
     (by simp only [UInt64.reduceToNat]; omega)
   have e16 : (16 : UInt64).toNat = 16 := rfl
   rw [e16] at w2
   have ec16 := sub_toNat (x := count1) (y := 16) (by omega)
   have n2 := w2.number (k := 16) (by omega)
-  rw [if_neg (by omega), List.drop_drop] at n2
+  rw [ite_eq_right (by omega), List.drop_drop] at n2
   have el : (buf1 &&& 0xffff).toNat = buf1.toNat % 2 ^ 16 := and_low _ 16 _ rfl
   have ek : ((buf1 >>> 16) &&& 0xffff).toNat = (buf1 >>> 16).toNat % 2 ^ 16 := and_low _ 16 _ rfl
   rw [n1] at stored
@@ -248,8 +248,8 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
     toNat_add_of_le (z := 0xfffff) (by simp only [UInt64.reduceToNat]; omega)
   by_cases hsum : length + complement = 0xffff
   · have hsum' : length.toNat + complement.toNat = 0xffff := by rw [← esum, hsum]; rfl
-    rw [if_neg (fun h => h hsum)]
-    simp only [hsum', ne_eq, not_true, if_false, pure, Except.pure] at stored
+    rw [ite_eq_right (fun h => h hsum)]
+    simp only [hsum', ne_eq, not_true, ite_false] at stored
     have e3 : ((count1 - 32) >>> 3).toNat = (count1.toNat - 32) / 8 := by
       rw [UInt64.toNat_shiftRight, sub_toNat (y := 32) (by simp only [UInt64.reduceToNat]; omega)]
       exact Nat.shiftRight_eq_div_pow _ 3
@@ -261,11 +261,11 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
     have en := sub_toNat (x := n) (y := i1) (by omega)
     by_cases hin1 : n - i1 < length
     · have hin1' : (n - i1).toNat < length.toNat := hin1
-      rw [if_pos hin1]
-      exact refuse (why := .truncated) rfl (by rw [stored, if_pos (by omega)])
+      rw [ite_eq_left hin1]
+      exact refuse (why := .truncated) rfl (by rw [stored, ite_eq_left (by omega)])
     have hin1' : length.toNat ≤ (n - i1).toNat := Nat.le_of_not_lt hin1
-    rw [if_neg hin1]
-    rw [if_neg (by omega)] at stored
+    rw [ite_eq_right hin1]
+    rw [ite_eq_right (by omega)] at stored
     have elen : ((input.drop i1.toNat).take length.toNat).length = length.toNat := by
       rw [List.length_take, List.length_drop]; omega
     have ecap := sub_toNat (x := c) (y := o) (by omega)
@@ -276,12 +276,12 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
       rw [readBlock, stored]; simp only [elen]
     by_cases hfull : c - o < length
     · have hfull' : (c - o).toNat < length.toNat := hfull
-      rw [if_pos hfull]
+      rw [ite_eq_left hfull]
       exact .refuse hold fewer (by omega) (why := .outputFull) rfl (by
-        rw [hwhole, block, if_pos (by omega)]; rfl)
+        rw [hwhole, block, ite_eq_left (by omega)]; rfl)
     have hfull' : length.toNat ≤ (c - o).toNat := Nat.le_of_not_lt hfull
-    rw [if_neg hfull]
-    rw [if_neg (by omega), List.drop_drop] at block
+    rw [ite_eq_right hfull]
+    rw [ite_eq_right (by omega), List.drop_drop] at block
     obtain ⟨k1, k2⟩ := keep_ends m i1 0 0 o 2 length 0
     have kr := k2.rounds
     have same : ∀ j, j < 3106 ∨ 3112 < j → (keep m i1 0 0 o 2 length 0).now.work j = m.now.work j :=
@@ -300,10 +300,11 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
     · omega
   · have hsum' : ¬ length.toNat + complement.toNat = 0xffff := fun h => hsum (UInt64.toNat_inj.mp
       (esum.trans h))
-    rw [if_pos hsum]
+    rw [ite_eq_left hsum]
     refine refuse (why := .badStoredLength) rfl ?_
     rw [stored]
-    simp only [hsum', ne_eq, not_false_eq_true, if_true]
+    simp only [hsum', ne_eq, not_false_eq_true, ite_true]
+    rfl
 
 /-! ## The fixed codes -/
 
@@ -329,8 +330,8 @@ theorem store_ends (first' count : UInt64) (value : UInt64 → UInt64) (m : Mem 
     · rw [e1]; exact hs.tick.set _ _ _ (by rw [ea]; omega)
     · rw [Mem.work_setWork, ea]
       by_cases he : k'.toNat = k.toNat
-      · rw [if_pos (by omega), UInt64.toNat_inj.mp he]
-      · rw [if_neg (by omega)]; exact hv k' (by omega)
+      · rw [ite_eq_left (by omega), UInt64.toNat_inj.mp he]
+      · rw [ite_eq_right (by omega)]; exact hv k' (by omega)
   · rintro k _ _ _ m' _ ⟨hk, hs, hv⟩
     simp only [UInt64.toNat_zero, Nat.add_zero] at hk
     rw [hk] at hs hv
@@ -348,7 +349,7 @@ theorem fixed_distances : (List.range 32).map (fun k => (fixedLength (.ofNat (28
     List.replicate 32 5 := by decide +kernel
 
 theorem fixed_good : codesOf fixedLiterals (.replicate 32 5) = .ok fixedCodes :=
-  if_pos (by decide +kernel)
+  ite_eq_left (by decide +kernel)
 
 theorem Lasting.fixedTables {work : Nat → UInt64}
     (h1 : Built work 0 2048 11 fixedLiterals) (h2 : Built work 2384 2640 8 (.replicate 32 5)) :
@@ -430,18 +431,18 @@ theorem headerFixed_ends {i buf count o last : UInt64} {m : Mem n c size}
   generalize m.noteWork fixedAt _ = m1 at s0 n0 ⊢
   have r0 := s0.rounds
   by_cases h1 : m.now.work 3114 = 1
-  · rw [if_pos h1]
-    rw [owed, if_pos h1] at paid
+  · rw [ite_eq_left h1]
+    rw [owed, ite_eq_left h1] at paid
     refine started_ends (codes := fixedCodes) (hold.step s0) written room ?_ hb ?_ ?_ ?_ (fun _ => rfl)
-      ?_ ?_ fewer (by rw [if_pos rfl]; omega) hwhole <;> rw [n0]
+      ?_ ?_ fewer (by rw [ite_eq_left rfl]; omega) hwhole <;> rw [n0]
     · exact place
     · exact lasting.bases
     · exact lasting.tail
     · exact lasting.fixed h1
     · exact status
     · exact hlast
-  · rw [if_neg h1]
-    rw [owed, if_neg h1] at paid
+  · rw [ite_eq_right h1]
+    rw [owed, ite_eq_right h1] at paid
     obtain ⟨s1, v1⟩ := store_ends Codes.lengthsAt 320 fixedLength m1 (by decide)
     generalize store Codes.lengthsAt 320 fixedLength m1 _ = m2 at s1 v1 ⊢
     obtain ⟨v, m3, k, e, hcase, hk, s2⟩ := Codes.buildBlock_ends 288 32 m2
@@ -476,7 +477,7 @@ theorem headerFixed_ends {i buf count o last : UInt64} {m : Mem n c size}
       have r := s.rounds
       refine started_ends (codes := fixedCodes) (hold.step s) written room ⟨?_, ?_, ?_, ?_⟩ hb
         ⟨fun k e he => ?_, fun k e he => ?_⟩ (fun j h1 h2 => ?_) (Lasting.fixedTables b1 b2)
-        (fun _ => rfl) ?_ ?_ fewer (by rw [if_pos rfl]; omega) hwhole <;> rw [same _ (by omega)]
+        (fun _ => rfl) ?_ ?_ fewer (by rw [ite_eq_left rfl]; omega) hwhole <;> rw [same _ (by omega)]
       · exact place.i
       · exact place.buf
       · exact place.count

@@ -61,7 +61,7 @@ theorem readLong_ends {lengths : List Nat} (bits : UInt64) (m : Mem n c w)
       rw [UInt64.lt_iff_toNat_lt, a0, hnow, hlimit, ← hdiv, Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _)]
     simp only [Mem.withWork_eq, Mem.now_noteWork, Mem.now_tick]
     by_cases hlt : reversed bits < m'.now.work (aux + i).toNat
-    · rw [if_pos hlt]
+    · simp only [hlt, ↓reduceIte]
       have hlt' := below.mp hlt
       obtain ⟨s, hs1, hs2⟩ := exists_rank (lengths := lengths) (n := i.toNat)
         (r := high bits.toNat.testBit i.toNat - firstWord lengths i.toNat) (by omega)
@@ -81,16 +81,18 @@ theorem readLong_ends {lengths : List Nat} (bits : UInt64) (m : Mem n c w)
           UInt64.toNat_ofNat_of_lt' (by show _ < 2 ^ 64; omega), placeIn, hs1, hs2]
         rw [placeIn, hs1, hs2] at hplace
         omega
-      rw [dif_pos (UInt64.lt_iff_toNat_lt.mpr (by rw [hk]; omega))]
+      have fits : (reversed bits >>> (16 - i)) + m'.now.work (aux + (16 + i)).toNat < slots :=
+        UInt64.lt_iff_toNat_lt.mpr (by rw [hk]; omega)
+      simp only [fits, ↓reduceDIte]
       have a48 := h.address 48 ((reversed bits >>> (16 - i)) + m'.now.work (aux + (16 + i)).toNat)
         (by rw [hk]; simp only [UInt64.reduceToNat]; omega)
       simp only [UInt64.reduceToNat] at a48
       rw [hk] at a48
       refine ⟨?_, _, ?_, (((hst.tick.note _ _).note _ _).note _ _).set _ _ _ rfl⟩
-      · rw [Mem.work_setWork, if_pos rfl, a48, hnow, hb.sorted s hs0]
+      · rw [Mem.work_setWork, ite_eq_left rfl, a48, hnow, hb.sorted s hs0]
         exact .inl ⟨s, trivial, ⟨hs0, by rw [valueOf, hs1, hs2]; omega⟩, rfl⟩
       · omega
-    · rw [if_neg hlt]
+    · simp only [hlt, ↓reduceIte]
       have hge := fun h => hlt (below.mpr h)
       refine ⟨by omega, by omega, by omega, fun s hs => ?_, ?_, hnow⟩
       · have h1 := hpast s hs
@@ -101,7 +103,7 @@ theorem readLong_ends {lengths : List Nat} (bits : UInt64) (m : Mem n c w)
       · exact (hst.tick.note _ _).cast (by omega)
   · rintro i _ _ _ m' _ ⟨hi, hi1, hip, hpast, hst, hnow⟩
     have hi' : i.toNat = 16 := by simpa using hi
-    refine ⟨.inr ⟨by rw [Mem.work_setWork, if_pos rfl]; rfl, fun s _ hs => ?_⟩, _, ?_,
+    refine ⟨.inr ⟨by rw [Mem.work_setWork, ite_eq_left rfl]; rfl, fun s _ hs => ?_⟩, _, ?_,
       hst.set _ _ _ rfl⟩
     · have := hpast s hs
       have : lengths.getD s 0 ≤ 15 := getD_le hl s
@@ -137,7 +139,7 @@ theorem read_ends {α : Type} {lengths : List Nat} (mask bits : UInt64) (m : Mem
   simp only [Mem.withWork_eq]
   rw [← ha] at ht
   by_cases h0 : m.now.work (main + (bits &&& mask)).toNat = 0
-  · rw [if_neg (fun hne => hne h0)]
+  · rw [ite_eq_right (fun hne => hne h0)]
     have short : ∀ s, StartsWord lengths bits.toNat.testBit s → p.toNat < lengths.getD s 0 := by
       intro s hs
       refine Nat.lt_of_not_le fun hle => ?_
@@ -150,7 +152,7 @@ theorem read_ends {α : Type} {lengths : List Nat} (mask bits : UInt64) (m : Mem
     obtain ⟨r1, k, hk, r2⟩ := readLong_ends bits
       (m.noteWork (main + (bits &&& mask)) (by rw [ha]; omega)) h hl hu hlen hb short
     exact ⟨_, _, k, rfl, r1, hk, (((Step.refl.note _ _).trans r2).cast (Nat.zero_add _)).note _ _⟩
-  · rw [if_pos h0]
+  · rw [ite_eq_left h0]
     refine ⟨_, _, 0, rfl, ?_, Nat.zero_le _, Step.refl.note _ _⟩
     rcases ht with ⟨t, t1, t2, t3⟩ | ⟨t1, _⟩
     · have := (placeIn_lt_iff t2.1 _).mp t1
@@ -225,22 +227,22 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
   have r2640 : (2640 : UInt64).toNat = 2640 := rfl
   have r2720 : (lengthsAt : UInt64).toNat = 2720 := rfl
   have refuse : ¬ (lit.getD 256 0 ≠ 0 ∧ Complete lit ∧ (Complete dist ∨ FewDistances dist)) →
-      codesOf lit dist = .error .badCodeLengths := fun h => if_neg h
+      codesOf lit dist = .error .badCodeLengths := fun h => ite_eq_right h
   unfold buildBlock
-  rw [dif_pos (UInt64.le_iff_toNat_le.mpr h1), dif_pos (UInt64.le_iff_toNat_le.mpr h2)]
+  rw [dite_eq_left (UInt64.le_iff_toNat_le.mpr h1), dite_eq_left (UInt64.le_iff_toNat_le.mpr h2)]
   by_cases h3 : 256 < count
   · have h3' : 256 < count.toNat := UInt64.lt_iff_toNat_lt.mp h3
-    rw [if_pos h3]
+    rw [ite_eq_left h3]
     simp only [Mem.withWork_eq]
     have hend : (lengthOf (m.now.work (lengthsAt + 256).toNat)).toNat = lit.getD 256 0 := by
       rw [lengthOf_toNat, lengthsIn_getD _ _ h3']; rfl
     by_cases h4 : lengthOf (m.now.work (lengthsAt + 256).toNat) = 0
-    · rw [if_pos h4]
+    · rw [ite_eq_left h4]
       rw [h4] at hend
       exact ⟨_, _, 0, rfl, .inr ⟨rfl, refuse fun h => h.1 hend.symm⟩, Nat.zero_le _,
         Step.refl.note _ _⟩
     · have h4' : lit.getD 256 0 ≠ 0 := fun e => h4 (UInt64.toNat_inj.mp (hend.trans e))
-      rw [if_neg h4]
+      rw [ite_eq_right h4]
       obtain ⟨v1, b1, k1, hk1, st1⟩ := build_ends lengthsAt count
         (m.noteWork (lengthsAt + 256) (by decide)) literals (by
           show 2720 + count.toNat ≤ 3120; omega) (.inr (by decide)) h1 (by decide)
@@ -254,7 +256,7 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
       rw [show (11 : UInt64).toNat = 11 from rfl] at hk1
       rw [r2048, v1]
       by_cases h5 : judged lit = 1
-      · rw [if_pos h5]
+      · rw [ite_eq_left h5]
         have hc := judged_one.mp h5
         have b1 := b1 (by rw [h5]; decide)
         have hfirst : (lengthsAt + count).toNat = 2720 + count.toNat :=
@@ -278,19 +280,19 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
           rw [show (8 : UInt64).toNat = 8 from rfl] at hk2; omega
         rw [r2640, v2]
         by_cases h6 : judged dist = 0
-        · rw [if_pos h6]
+        · rw [ite_eq_left h6]
           exact ⟨_, _, _, rfl, .inr ⟨rfl, refuse fun h => judged_ne.mpr h.2.2 h6⟩, hk,
             s2.note _ _⟩
-        · rw [if_neg h6]
-          refine ⟨_, _, _, rfl, .inl ⟨rfl, if_pos ⟨h4', hc, judged_ne.mp h6⟩, ?_, b2 h6⟩, hk,
+        · rw [ite_eq_right h6]
+          refine ⟨_, _, _, rfl, .inl ⟨rfl, ite_eq_left ⟨h4', hc, judged_ne.mp h6⟩, ?_, b2 h6⟩, hk,
             s2.note _ _⟩
           refine b1.congr (slots := 288) (by rw [lengthsIn_length]; exact h1)
             (fun j _ hj => st2.same j ?_) (fun j _ hj => st2.same j ?_) <;>
           · simp only [UInt64.reduceToNat]; omega
-      · rw [if_neg h5]
+      · rw [ite_eq_right h5]
         exact ⟨_, _, _, rfl, .inr ⟨rfl, refuse fun h => h5 (judged_one.mpr h.2.1)⟩, by omega,
           s1.note _ _⟩
-  · rw [if_neg h3]
+  · rw [ite_eq_right h3]
     refine ⟨_, _, 0, rfl, .inr ⟨rfl, refuse fun h => h.1 ?_⟩, Nat.zero_le _, .refl⟩
     have : ¬ 256 < count.toNat := fun h => h3 (UInt64.lt_iff_toNat_lt.mpr h)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [lengthsIn_length]; omega)]; rfl
@@ -314,10 +316,10 @@ theorem buildLengths_ends {α : Type} (m : Mem n c size) (next : UInt64 → Mem 
     simp only [UInt64.reduceToNat] at hj; omega
   rw [show (2640 : UInt64).toNat = 2640 from rfl, v1]
   by_cases h : judged len = 1
-  · rw [if_pos h]
+  · rw [ite_eq_left h]
     exact ⟨_, _, k1, rfl, .inl ⟨rfl, judged_one.mp h, b1 (by rw [h]; decide)⟩, hk1,
       s1.note 2640 (by decide)⟩
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     exact ⟨_, _, k1, rfl, .inr ⟨rfl, fun hc => h (judged_one.mpr hc)⟩, hk1,
       s1.note 2640 (by decide)⟩
 

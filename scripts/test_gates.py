@@ -43,7 +43,6 @@ CODES = "lean/LeanGz/Core/Codes.lean"
 FACE_CODE = "rust/lean-gz-inflate/src/lib.rs"
 GZIP_CODE = "rust/lean-gz/src/lib.rs"
 CRC32_CALLS = "rust/lean-gz-crc32/build.rs"
-CRC32_CODE = "rust/lean-gz-crc32/src/lib.rs"
 VECTORS = "lean/Vectors.lean"
 PLANTED = "lean/LeanGz/Spec/Planted.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
@@ -89,6 +88,12 @@ def plant_crate(user, path, name, workspace):
         subprocess.run(["cargo", "metadata", "--offline", "--format-version", "1"],
                        cwd=tree / "rust", check=True, capture_output=True)
     return change
+
+
+def slower(rounds):
+    """Makes the first call for an input go round so many times more for each byte of it, and do nothing."""
+    return replace(GZIP_CODE, "None => 1,", "None => {\n                for i in 0..self.input.len().wrapping_mul("
+                   f"{rounds}) {{\n                    core::hint::black_box(i);\n                }}\n                1\n            }}")
 
 
 EXPORT = DOC + "@[export lean_gz_planted] "
@@ -138,7 +143,7 @@ CASES = [
             "  if h : x = 0 then 0 else planted (x / 2) + 1\ntermination_by x.toNat\ndecreasing_by\n"
             "  have : x.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e)\n"
             "  simp only [UInt64.toNat_div, UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod]\n  omega\n"),
-     COMPILED, "recurses, but not by the shared loop"),
+     COMPILED, "recurses, but not by a shared loop"),
     ("a core that allocates",
      plant_core(EXPORT + "def planted (x : UInt64) : List UInt64 := [x]\n", "lean_object *(uint64_t)"),
      FACE_CRC32, "does not stand alone"),
@@ -152,14 +157,13 @@ CASES = [
     ("a copy that goes too far", replace(COPY, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
      FACE, "omega could not"),
     ("a core with a wrong polynomial", replace(CRC32, "0xedb88320", "0xedb88321"),
+     FACE_CRC32, "Refinement/Fold.lean"),
+    ("a word that moves to a wrong place", replace(CRC32, "(v <<< 44)", "(v <<< 45)"),
      FACE_CRC32, "Refinement/Crc32.lean"),
-    ("a lookup outside the tables", replace(CRC32, "lookup m 768 x", "lookup m 1024 x"),
+    ("words moved past the end of the input", replace(CRC32, "(n - 40) >>> 5", "(n + 40) >>> 5"),
      FACE_CRC32, "Core/Crc32.lean"),
     ("a checksum given back wrongly", replace(MEMORY, "(uintptr_t)#5)", "(uintptr_t)(#5 + 1))"),
      REPLAY, "CRC-32, compiled from Lean: after 0 answers, one differs"),
-    ("tables one word too far",
-     replace(CRC32_CODE, "prepare(work.as_mut_ptr())", "prepare(work.as_mut_ptr().add(1))"),
-     REPLAY, "a store outside the tables"),
     ("a limit of code words one too high", replace(CODES, "((value + k) <<<", "((value + k + 1) <<<"),
      FACE, "Refinement/CodesBuild.lean"),
     ("an incomplete code let through by the core", replace(CODES, "if total ≤ 1 then 2", "if total ≤ 2 then 2"),
@@ -212,6 +216,8 @@ CASES = [
     ("a call that takes too much stack",
      replace(FACE_CODE, "let first = match", "core::hint::black_box(&mut [0u8; 1024]);\n        let first = match"),
      CORES, "bytes of stack is too much"),
+    ("a decoder that is over the budget", slower(8), CORES, "over budget: an arm64 kernel, Image.gz: "),
+    ("a decoder so slow that the counter goes round", slower(100), CORES, "an arm64 kernel, Image.gz: wrong answer"),
     ("unsafe where it may not be",
      append("rust/lean-gz-test/src/written.rs", "/// Planted.\n/// # Safety\n/// None.\npub(crate) unsafe fn planted() {}\n"),
      UNSAFE, "lean-gz-test/src/written.rs: `unsafe` is not allowed here"),

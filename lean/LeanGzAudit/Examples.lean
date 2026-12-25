@@ -124,8 +124,8 @@ def dynamic (literals distances : List Nat) (body : List Bits) : List UInt8 :=
     (literals ++ distances).map (wordBits 4) ++ body)
 
 /-- Lengths for `count` symbols, given for some of them. -/
-def lengths (count : Nat) (given : List (Nat × Nat)) : List Nat :=
-  (List.range count).map fun s => (given.lookup s).getD 0
+def lengths (count : Nat) (known : List (Nat × Nat)) : List Nat :=
+  (List.range count).map fun s => (known.lookup s).getD 0
 
 /-- A code with words `0` for the byte 65, `10` for the end, and `11` for length 3. -/
 def three : List Nat := lengths 258 [(65, 1), (256, 2), (257, 2)]

@@ -2,7 +2,7 @@
 import LeanGz.Promises
 
 /-!
-# The memory a core works on, and the one loop
+# The memory a core works on, and the shared loops
 
 A core reads the compressed bytes (`Input`), and changes the output region and the work area.
 Lean would allocate to give back two changed memories, so one value, `Mem`, stands for both.
@@ -188,7 +188,7 @@ def stored (m : Mem n c w) (i : UInt64) (length : Nat) (byte : Nat → UInt8)
       (m.honest.2 j hj).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩⟩
     by_cases e : i.toNat ≤ p ∧ p < i.toNat + length
     · exact ⟨_, .head _, rfl, rfl, e⟩
-    · simp only [if_neg e] at hp
+    · simp only [ite_eq_right e] at hp
       exact (m.honest.1 p hp).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩
 
 /-- Stores the lowest byte of `v` at byte `i` of the output. -/
@@ -226,7 +226,7 @@ def setWork (m : Mem n c w) (i v : UInt64) (h : i.toNat < w.toNat) : Mem n c w w
       fun j hj => ?_⟩
     by_cases e : j = i.toNat
     · exact ⟨_, .head _, rfl, rfl, 8 * i.toNat, ⟨Nat.le_refl _, by simp only; omega⟩, by omega⟩
-    · simp only [if_neg e] at hj
+    · simp only [ite_eq_right e] at hj
       exact (m.honest.2 j hj).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩
 
 /-- Counts one round. Nothing happens when it runs. -/
@@ -415,7 +415,7 @@ inductive Round (n c w : UInt64) (known : Known) (α : Type) (left : UInt64) whe
   /-- Stop with this result. -/
   | stop (result : α)
 
-/-- The one loop. It goes round until `round` stops it, and at most `left` times. A round is
+/-- The shared loop. It goes round until `round` stops it, and at most `left` times. A round is
 given what the loop knows of its words, so that it can access memory without a check. After
 the last one, `done` goes on from the loop's words. -/
 @[specialize] def loop {n c w : UInt64} {α : Type} (known : Known) (left a b d e : UInt64)
@@ -426,6 +426,38 @@ the last one, `done` goes on from the loop's words. -/
   if h0 : left = 0 then done a b d e m (h0 ▸ h)
   else match round left a b d e m.tick h0 h with
     | .again a b d e m h => loop known (left - 1) a b d e m h round done
+    | .stop result => result
+termination_by left.toNat
+decreasing_by
+  have : left.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp e)
+  have := left.toNat_lt
+  simp only [UInt64.toNat_sub, UInt64.toNat_one]
+  omega
+
+/-! ## The same loop with six words
+
+The checksum needs one word for its place in the input and five for its state. This is `loop` with room
+for them. Making `loop` out of it would be shorter, but then Lean allocates. -/
+
+/-- What a loop knows before a round that leaves `left` others, of its six words. -/
+abbrev WideKnown := (left a b d e f g : UInt64) → Prop
+
+/-- What a round of a loop with six words decides. The compiled code never builds one. -/
+inductive WideRound (n c w : UInt64) (known : WideKnown) (α : Type) (left : UInt64) where
+  /-- Go round again, with these words. -/
+  | again (a b d e f g : UInt64) (m : Mem n c w) (h : known left a b d e f g)
+  /-- Stop with this result. -/
+  | stop (result : α)
+
+/-- The loop with six words. It counts its rounds as `loop` does. -/
+@[specialize] def wideLoop {n c w : UInt64} {α : Type} (known : WideKnown)
+    (left a b d e f g : UInt64) (m : Mem n c w) (h : known left a b d e f g)
+    (round : (left a b d e f g : UInt64) → Mem n c w → left ≠ 0 → known left a b d e f g →
+      WideRound n c w known α (left - 1))
+    (done : (a b d e f g : UInt64) → Mem n c w → known 0 a b d e f g → α) : α :=
+  if h0 : left = 0 then done a b d e f g m (h0 ▸ h)
+  else match round left a b d e f g m.tick h0 h with
+    | .again a b d e f g m h => wideLoop known (left - 1) a b d e f g m h round done
     | .stop result => result
 termination_by left.toNat
 decreasing_by

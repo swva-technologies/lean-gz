@@ -11,7 +11,7 @@ import LeanGz.Refinement.SameCall
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step)
+open LeanGz.Core.Codes (size Step)
 
 variable {n c : UInt64}
 
@@ -91,15 +91,15 @@ theorem goes_on (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63) (
   have hold := hold.step s1
   rw [← n1] at between paid
   have hle : o ≤ c := UInt64.le_iff_toNat_le.mpr (by omega)
-  rw [dif_pos hle]
+  rw [dite_eq_left hle]
   have ec := sub_toNat (x := c) (y := o) (by omega)
   have e : (o + if limit < c - o then limit else c - o).toNat =
       out.size + min limit.toNat (c.toNat - out.size) := by
     by_cases h : limit < c - o
     · have h' : limit.toNat < (c - o).toNat := h
-      rw [if_pos h, toNat_add_of_le (z := c) (by omega)]; omega
+      rw [ite_eq_left h, toNat_add_of_le (z := c) (by omega)]; omega
     · have h' : ¬ limit.toNat < (c - o).toNat := h
-      rw [if_neg h, toNat_add_of_le (z := c) (by omega)]; omega
+      rw [ite_eq_right h, toNat_add_of_le (z := c) (by omega)]; omega
   rw [← e]
   exact run_ends t hs hs' output _ hold (by omega) between (by omega)
 
@@ -118,7 +118,7 @@ theorem decode_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
     refine ⟨Nat.zero_le _, bitsOf t.bytes, by rw [hl]; simp, Nat.le_of_eq hl, ?_⟩
     obtain ⟨k, hk, s, between, howed⟩ := prepare_ends t (given n c size before)
     unfold decode
-    rw [if_pos rfl, if_pos (by decide)]
+    rw [ite_eq_left rfl, ite_eq_left (by decide)]
     generalize prepare t (given n c size before) = m at s between howed ⊢
     have r := s.rounds
     have start : Holds before.output 0 (given n c size before) #[] :=
@@ -129,7 +129,7 @@ theorem decode_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
     obtain ⟨out, rest, rfl, room, bytes, between, hused⟩ := h
     refine ⟨room, rest, hused, between.length.1, ?_⟩
     unfold decode
-    rw [if_neg (by decide)]
+    rw [ite_eq_right (by decide)]
     exact goes_on t hs hs' output limit (m := given n c size before)
       ⟨bytes, fun _ _ => rfl, .nil _⟩ room between (by
         show 0 + owed _ ≤ _; unfold owed; split <;> omega)
@@ -187,9 +187,9 @@ theorem oneCall_of_ended {n c : UInt64} {input : List UInt8} {used written limit
   · have hb : inflate c.toNat input = ⟨out, .ok (input.length - rest.length / 8)⟩ := by
       simp only [inflate, hd]; rfl
     have ha : answerOf m.now.work = .done (input.length - rest.length / 8) out.size := by
-      rw [answerOf, if_pos status, a1, a2]
+      rw [answerOf, ite_eq_left status, a1, a2]
     refine ⟨_, forward, ?_, ?_, ?_, hr, inside, _, backed, ?_⟩
-    · rw [hb, ha, Result.upTo, if_neg (by simp only; omega)]
+    · rw [hb, ha, Result.upTo, ite_eq_right (by simp only; omega)]
     · intro w hw
       simp only [ha, Answer.written, Option.some.injEq] at hw
       subst hw
@@ -198,14 +198,14 @@ theorem oneCall_of_ended {n c : UInt64} {input : List UInt8} {used written limit
     · intro w hw; simp only [ha, Answer.written, Option.some.injEq] at hw; exact hw
   · have hl := between.length
     have ha : answerOf m.now.work = .more out.size := by
-      rw [answerOf, if_neg (by rw [status]; decide), if_pos status, hl.2]
+      rw [answerOf, ite_eq_right (by rw [status]; decide), ite_eq_left status, hl.2]
     have hbytes : (inflate c.toNat input).bytes = (wholeOf c.toNat input).1 := rfl
     have hsize := inflate_size c.toNat input
     have more' : out.size < (inflate c.toNat input).bytes.size := by rw [hbytes, full]; exact more
     have hlimit : out.size = written + limit := by omega
     have extends_ := between.extends_
     refine ⟨_, forward, ?_, ?_, ?_, hr, inside, _, backed, fun w hw => ?_⟩
-    · rw [ha, Result.upTo, if_pos (by omega), hlimit]
+    · rw [ha, Result.upTo, ite_eq_left (by omega), hlimit]
     · intro w hw
       simp only [ha, Answer.written, Option.some.injEq] at hw
       subst hw
@@ -214,11 +214,11 @@ theorem oneCall_of_ended {n c : UInt64} {input : List UInt8} {used written limit
       exact ⟨out, rest, hlimit, by omega, hold.bytes, between, rfl⟩
     · simp only [ha, Answer.written, Option.some.injEq] at hw; exact hw
   · have ha : answerOf m.now.work = .refused why := by
-      rw [answerOf, if_neg (fun h => by rw [h] at status; cases status),
-        if_neg (fun h => by rw [h] at status; cases status), status]; rfl
+      rw [answerOf, ite_eq_right (fun h => by rw [h] at status; cases status),
+        ite_eq_right (fun h => by rw [h] at status; cases status), status]; rfl
     have hb : inflate c.toNat input = ⟨out, .error why⟩ := by simp only [inflate, hd]; rfl
     refine ⟨_, forward, ?_, ?_, ?_, hr, inside, _, backed, ?_⟩
-    · rw [hb, ha, Result.upTo, if_neg (by simp only; omega)]
+    · rw [hb, ha, Result.upTo, ite_eq_right (by simp only; omega)]
     · intro w hw; simp only [ha, Answer.written] at hw; cases hw
     · intro hm; simp only [ha, Answer.isMore] at hm; cases hm
     · intro w hw; simp only [ha, Answer.written] at hw; cases hw
@@ -244,7 +244,7 @@ theorem inflateDecoder_eachCall : EachCall inflateDecoder inflate Inflate.budget
     UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.2.1 (by decide))
   have el : (UInt64.ofNat limit).toNat = limit :=
     UInt64.toNat_ofNat_of_lt' (hf.2.2 limit (.head _))
-  simp only [inflateDecoder, dif_pos (And.intro hf.1 hf.2.1)]
+  simp only [inflateDecoder, dite_eq_left (And.intro hf.1 hf.2.1)]
   obtain ⟨_, ⟨used', this⟩, _⟩ := decode_does (c := .ofNat capacity) (written := written)
     ⟨input, en.symm⟩ (by rw [en]; exact hf.1) (by rw [ec]; exact hf.2.1) ⟨#[]⟩ first (.ofNat limit)
     (by rw [ec]; exact hs)
@@ -255,7 +255,7 @@ theorem inflateDecoder_eachCall : EachCall inflateDecoder inflate Inflate.budget
 theorem inflate_keeps : Inflate.Promise inflateDecoder := by
   refine keeps_of_eachCall inflate_size inflateDecoder_eachCall ?_
   intro first input capacity limit before hf
-  simp only [inflateDecoder, dif_pos (And.intro hf.1 hf.2.1)]
+  simp only [inflateDecoder, dite_eq_left (And.intro hf.1 hf.2.1)]
   have h := (Core.Inflate.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
     (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.1 (by decide))).symm⟩ ⟨#[]⟩
     (given _ _ _ before)).honest

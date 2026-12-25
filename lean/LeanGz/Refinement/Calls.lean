@@ -70,7 +70,7 @@ theorem Result.isMore_upTo {r : Result} {total : Nat} (h : (r.upTo total).isMore
 /-- Where no bytes are missing, a higher limit changes nothing. -/
 theorem Result.upTo_of_le {r : Result} {a b : Nat} (ha : r.bytes.size ≤ a)
     (hb : r.bytes.size ≤ b) : r.upTo a = r.upTo b := by
-  simp only [Result.upTo, Nat.not_lt.mpr ha, Nat.not_lt.mpr hb, if_false]
+  simp only [Result.upTo, Nat.not_lt.mpr ha, Nat.not_lt.mpr hb, ite_false]
 
 /-- What a call may start from: anything if it is the first, and otherwise what the last
 one left. -/
@@ -117,21 +117,21 @@ theorem goOn_last (each : EachCall d spec budget state) {input : List UInt8} {ca
         subst h
         exact ⟨one.answer, one.output⟩
       | cons limit' limits =>
-        rw [hm, if_pos rfl] at h
+        rw [hm, ite_eq_left rfl] at h
         have ⟨a, b⟩ := ih false used' (written + limit) o1.after hf.tail.2 (one.goes_on hm)
           (by simpa [Decoder.goOn, List.getLast?_cons_cons] using h)
         rw [List.sum_cons, ← Nat.add_assoc]
         refine ⟨a, fun w hw => ⟨(b w hw).1, fun p hp => ((b w hw).2 p hp).trans ?_⟩⟩
         have hw := Result.written_upTo (a ▸ hw)
         have h1 : o1.answer.written = some (written + limit) := by
-          rw [one.answer, Result.upTo, if_pos hlt]; rfl
+          rw [one.answer, Result.upTo, ite_eq_left hlt]; rfl
         exact (one.output _ h1).2 p (by omega)
-    · rw [if_neg hm] at h
+    · rw [ite_eq_right hm] at h
       simp only [List.getLast?_singleton, Option.mem_def, Option.some.injEq] at h
       subst h
       have hge : (spec capacity input).bytes.size ≤ written + limit := by
         refine Nat.le_of_not_lt fun hlt => hm ?_
-        rw [one.answer, Result.upTo, if_pos hlt]; rfl
+        rw [one.answer, Result.upTo, ite_eq_left hlt]; rfl
       refine ⟨one.answer.trans (Result.upTo_of_le hge ?_), one.output⟩
       rw [List.sum_cons]; omega
 
@@ -155,7 +155,7 @@ theorem goOn_allowed (each : EachCall d spec budget state) {input : List UInt8} 
     obtain ⟨total, backed, full⟩ := one.backed
     have full : o.answer.isMore = true → total = written + limit := fun hm => by
       refine full _ ?_
-      rw [one.answer, Result.upTo, if_pos (Result.isMore_upTo (one.answer ▸ hm))]; rfl
+      rw [one.answer, Result.upTo, ite_eq_left (Result.isMore_upTo (one.answer ▸ hm))]; rfl
     have here : ∀ later', o.accesses = earlier ++ a :: later' →
         a.Allowed input.length capacity (8 * d.workWords) (before ++ earlier) := fun later' e => by
       refine (one.inside a (by simp [e])).allowed fun hr hl p hp => ?_
@@ -251,7 +251,7 @@ theorem keeps_of_eachCall
   bounded input capacity limits before hf :=
     (goOn_rounds each limits true 0 0 before hf ⟨rfl, rfl⟩).1
   bounded_together input capacity limits before hf := by
-    simpa using (goOn_rounds each limits true 0 0 before hf ⟨rfl, rfl⟩).2
+    simpa [Decoder.calls] using (goOn_rounds each limits true 0 0 before hf ⟨rfl, rfl⟩).2
   resumable input capacity limits limit before before' _ hf hl he o ho := by
     have ⟨a, b⟩ := goOn_last each limits true 0 0 before o hf ⟨rfl, rfl⟩ ho
     obtain ⟨_, one⟩ := each true input capacity limit 0 0 before'

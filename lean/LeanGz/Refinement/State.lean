@@ -12,7 +12,7 @@ to do from there. `Left`: what a function that goes on with a block leaves.
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step)
+open LeanGz.Core.Codes (size Step)
 
 variable {n c : UInt64}
 
@@ -44,12 +44,12 @@ theorem byte (h : Holds old first m out) (o : Output c) (i v : UInt64) (hi)
     rw [getD_push]
     simp only [Mem.putByte, Mem.stored, e]
     split
-    · rw [if_pos (by omega)]
-    · rw [if_neg (by omega)]; exact h.bytes p (by omega)
+    · rw [ite_eq_left (by omega)]
+    · rw [ite_eq_right (by omega)]; exact h.bytes p (by omega)
   beyond p hp := by
     rw [Array.size_push] at hp
     simp only [Mem.putByte, Mem.stored, e]
-    rw [if_neg (by omega)]; exact h.beyond p (by omega)
+    rw [ite_eq_right (by omega)]; exact h.beyond p (by omega)
   backed := by
     rw [Array.size_push]; exact h.backed.store _ _ (Nat.le_of_eq e) (by omega)
 
@@ -76,8 +76,8 @@ theorem append (h : Holds old first m out) {input : List UInt8} {i k length : Na
   · rw [es] at hp
     rw [getD_append]
     by_cases hlt : p < out.size
-    · rw [if_pos hlt, r.same p (.inl hlt)]; exact h.bytes p hlt
-    · rw [if_neg hlt, r.bytes p (by omega) hp, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+    · rw [ite_eq_left hlt, r.same p (.inl hlt)]; exact h.bytes p hlt
+    · rw [ite_eq_right hlt, r.bytes p (by omega) hp, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
         List.getElem?_take_of_lt (by omega), List.getElem?_drop]
   · rw [es] at hp
     rw [r.same p (.inr hp)]; exact h.beyond p (by omega)

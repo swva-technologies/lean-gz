@@ -62,8 +62,8 @@ theorem takeNumber_eq (k : Nat) (bits : Bits) : takeNumber k bits =
     if bits.length < k then .error .truncated else .ok (numberOf (bits.take k), bits.drop k) := by
   simp only [takeNumber, List.length_take]
   by_cases h : bits.length < k
-  · rw [if_pos h, if_pos (by omega)]
-  · rw [if_neg h, if_neg (by omega)]
+  · rw [ite_eq_left h, ite_eq_left (by omega)]
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
 
 theorem numberOf_lt (bits : Bits) : numberOf bits < 2 ^ bits.length := by
   induction bits with
@@ -80,8 +80,8 @@ theorem takeNumber_bitsOf (k : Nat) (l : List UInt8) :
       else .ok (littleEndian (l.take k), bitsOf (l.drop k)) := by
   rw [takeNumber_eq, length_bitsOf, ← bitsOf_take, numberOf_bitsOf, bitsOf_drop]
   by_cases h : l.length < k
-  · rw [if_pos h, if_pos (by omega)]
-  · rw [if_neg h, if_neg (by omega)]
+  · rw [ite_eq_left h, ite_eq_left (by omega)]
+  · rw [ite_eq_right h, ite_eq_right (by omega)]
 
 theorem takeBytes_eq (k : Nat) (l : List UInt8) :
     takeBytes k (bitsOf l) =
@@ -94,7 +94,7 @@ theorem takeBytes_eq (k : Nat) (l : List UInt8) :
     cases l with
     | nil => simp [takeBytes, h1, bind, Except.bind]
     | cons b l =>
-      simp only [List.length_cons, show ¬ l.length + 1 < 1 by omega, if_false, List.take_succ_cons,
+      simp only [List.length_cons, show ¬ l.length + 1 < 1 by omega, ite_false, List.take_succ_cons,
         List.take_zero, List.drop_succ_cons, List.drop_zero, littleEndian] at h1
       simp only [takeBytes, h1, bind, Except.bind, ih, List.length_cons, Nat.add_lt_add_iff_right]
       by_cases h : l.length < k <;> simp [h, pure, Except.pure]

@@ -68,32 +68,32 @@ theorem goOn_last (hs : (spec capacity input).bytes.size ≤ capacity) (hc : cap
     · have hlt := isMore_upTo hm
       have hw : already false ((standIn spec).call first input capacity limit before).after =
           already first before + limit := by
-        simp only [already, standIn, Bool.false_eq_true, if_false, if_true]
+        simp only [already, standIn, Bool.false_eq_true, ite_false, ite_true]
         rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]
         simp only [already] at hlt; omega
       cases limits with
       | nil =>
         have : ((standIn spec).call first input capacity limit before).answer.isMore = true := hm
         rw [this] at h
-        simp only [Decoder.goOn, if_true, List.getLast?_singleton, Option.mem_def,
+        simp only [Decoder.goOn, ite_true, List.getLast?_singleton, Option.mem_def,
           Option.some.injEq] at h
         subst h
         refine ⟨by simp [standIn], fun p h1 h2 => ?_, fun p h1 => ?_⟩
-        · exact if_pos (by simp only [List.sum_cons, List.sum_nil] at h1; omega)
-        · exact if_neg (by simp only [List.sum_cons, List.sum_nil] at h1; omega)
+        · exact ite_eq_left (by simp only [List.sum_cons, List.sum_nil] at h1; omega)
+        · exact ite_eq_right (by simp only [List.sum_cons, List.sum_nil] at h1; omega)
       | cons limit' limits =>
         have : ((standIn spec).call first input capacity limit before).answer.isMore = true := hm
-        rw [this, if_pos rfl] at h
+        rw [this, ite_eq_left rfl] at h
         have ⟨a, b, c⟩ := ih false ((standIn spec).call first input capacity limit before).after
           (by simpa [Decoder.goOn, List.getLast?_cons_cons] using h)
         rw [hw] at a b c
         rw [List.sum_cons, ← Nat.add_assoc]
-        refine ⟨a, b, fun p hp => (c p hp).trans (if_neg ?_)⟩
+        refine ⟨a, b, fun p hp => (c p hp).trans (ite_eq_right ?_)⟩
         simp only [List.sum_cons] at hp ⊢; omega
     · have : ((standIn spec).call first input capacity limit before).answer.isMore = false :=
         Bool.eq_false_iff.mpr hm
       rw [this] at h
-      simp only [Bool.false_eq_true, if_false, List.getLast?_singleton, Option.mem_def,
+      simp only [Bool.false_eq_true, ite_false, List.getLast?_singleton, Option.mem_def,
         Option.some.injEq] at h
       subst h
       have hge : (spec capacity input).bytes.size ≤ already first before + limit := by
@@ -103,9 +103,9 @@ theorem goOn_last (hs : (spec capacity input).bytes.size ≤ capacity) (hc : cap
           (spec capacity input).upTo t =
             (spec capacity input).upTo (already first before + limit) := by
         intro t ht
-        simp only [Result.upTo, Nat.not_lt.mpr ht, Nat.not_lt.mpr hge, if_false]
+        simp only [Result.upTo, Nat.not_lt.mpr ht, Nat.not_lt.mpr hge, ite_false]
       simp only [List.sum_cons]
-      refine ⟨(e _ (by omega)).symm, fun p _ h2 => if_pos ?_, fun p h1 => if_neg ?_⟩ <;> omega
+      refine ⟨(e _ (by omega)).symm, fun p _ h2 => ite_eq_left ?_, fun p h1 => ite_eq_right ?_⟩ <;> omega
 
 end
 
@@ -117,7 +117,7 @@ theorem standIn_keeps (spec : Nat → List UInt8 → Result) (budget : Budget)
   exact input capacity limit before _ := by
     refine ⟨by simp [standIn, already], fun w hw p hp => ?_⟩
     have := written_upTo hw
-    exact if_pos (by omega)
+    exact ite_eq_left (by omega)
   in_bounds input capacity limits before _ := by
     have stores : ∀ (limits : List Nat) first before,
         ∀ a ∈ ((standIn spec).goOn first input capacity limits before).flatMap (·.accesses),
@@ -150,9 +150,9 @@ theorem standIn_keeps (spec : Nat → List UInt8 → Result) (budget : Budget)
   changes_are_stores first input capacity limit before _ := by
     refine ⟨fun p hp => ⟨_, .head _, rfl, rfl, Nat.zero_le _, ?_⟩,
       fun i hi => ⟨_, .tail _ (.head _), rfl, rfl, 0, ⟨Nat.le_refl _, by decide⟩, ?_⟩⟩
-    · refine Nat.lt_of_not_le fun h => hp (if_neg ?_)
+    · refine Nat.lt_of_not_le fun h => hp (ite_eq_right ?_)
       simp only [Nat.zero_add] at h; omega
-    · exact Decidable.byContradiction fun h => hi (if_neg fun e => h e.symm)
+    · exact Decidable.byContradiction fun h => hi (ite_eq_right fun e => h e.symm)
   frame input capacity limits before hf o ho w hw p hp := by
     have ⟨a, _, c⟩ := goOn_last (hs _ _) hf.2.1 limits true before o ho
     rw [a] at hw
@@ -196,7 +196,7 @@ theorem standIn_keeps (spec : Nat → List UInt8 → Result) (budget : Budget)
       by_cases h : limits.sum = limit
       · rw [h]
       · simp only [Result.upTo]
-        rw [if_neg (by omega), if_neg (by omega)]
+        rw [ite_eq_right (by omega), ite_eq_right (by omega)]
     have one : ((standIn spec).call true input capacity limit before').answer =
         (spec capacity input).upTo limit := by simp [standIn, already]
     refine ⟨by rw [a, one, e], fun w hw p hp => ?_⟩
@@ -205,7 +205,7 @@ theorem standIn_keeps (spec : Nat → List UInt8 → Result) (budget : Budget)
     rw [e] at hw
     have h2 := written_upTo hw
     rw [b p (by omega) (by omega)]
-    exact (if_pos (by simp only [already, if_true]; omega)).symm
+    exact (ite_eq_left (by simp only [already, ite_true]; omega)).symm
 
 /-- The list for inflate can be met. -/
 theorem inflate_consistent : ∃ d, Inflate.Promise d := ⟨_, standIn_keeps _ _ inflate_size⟩

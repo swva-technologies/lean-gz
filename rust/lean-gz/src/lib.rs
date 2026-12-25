@@ -18,10 +18,10 @@ mod linked {
     include!(concat!(env!("OUT_DIR"), "/calls.rs"));
 }
 
-/// How many 64-bit words the decoder works in: 33,216 bytes.
-pub const WORK_WORDS: usize = 4152;
+/// How many 64-bit words the decoder works in: 25,024 bytes.
+pub const WORK_WORDS: usize = 3128;
 /// Where the decoder leaves its answer.
-const ANSWER: usize = 4144;
+const ANSWER: usize = 3120;
 
 /// Why an input is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

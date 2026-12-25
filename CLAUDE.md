@@ -9,7 +9,7 @@ status and order of work are in `planning/PLAN.md`, decisions in `docs/DECISIONS
 Lean-gz is a proved gzip and DEFLATE decoder for Odo, a virtual machine monitor for the
 seLe4n microkernel. Its cores (CRC-32, inflate and gzip) are specified and proved in Lean 4,
 compiled to C and linked into Rust. Every input byte is hostile.
-Lean 4.28.0, workspace version `0.6.0`.
+Lean 4.37.1, workspace version `0.7.0`.
 
 ## Commands
 
@@ -43,7 +43,7 @@ LZ4, file or stream I/O, and threads. Leave no stubs for them.
 - **A core stands alone.** It works on machine words and on memory the caller gives it,
   allocates nothing, is total on every input, and links with no other code or data. It reaches
   memory only through a few one-line loads and stores that each take a proof of their bounds.
-- **A core's loops go through one shared loop function** that counts rounds, and its loads and
+- **A core's loops go through the two shared loop functions,** which count rounds, and its loads and
   stores are recorded in the Lean model. So the promises on work and on bounds are about the
   code that runs. Loops are tail calls, and each core states the stack it uses.
 - Never size or trust anything from the length field of a file.
@@ -64,7 +64,7 @@ LZ4, file or stream I/O, and threads. Leave no stubs for them.
   it, without the maintainer's agreement.
 - Tools: Cargo, Lake, the C compiler in Lean's toolchain, Python 3's standard library,
   shellcheck and QEMU. A new tool needs a decision record.
-- Keep Lean at the version seLe4n and Odo use, because Odo imports these theorems.
+- Lean stays at 4.37.1 (decision D26). Odo needs the same version to import these theorems.
 - Odo is GPL-3.0-or-later and this project is MIT. Follow Odo's style, and copy none of its code.
 - Test files from elsewhere, such as a kernel, are fetched by pinned URL and SHA-256 and never
   committed.

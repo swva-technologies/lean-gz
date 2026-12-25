@@ -5,20 +5,17 @@
 use lean_gz::{Answer, Refusal};
 
 use crate::Calls;
-use crate::crc32::Checksum;
 use crate::written;
-use crate::written_crc32::Tables;
+use crate::written_crc32::update;
 
-/// The words that the DEFLATE decoder works in, and those of the tables for the checksum.
+/// The words that the DEFLATE decoder works in.
 const INFLATE: usize = lean_gz_inflate::WORK_WORDS;
-const TABLES: usize = lean_gz_crc32::WORK_WORDS;
 
 /// One input on its way to being decoded, like the linked core's face.
 pub(crate) struct Decoder<'a> {
     input: &'a [u8],
     output: &'a mut [u8],
     inflate: &'a mut [u64; INFLATE],
-    tables: &'a mut [u64; TABLES],
     /// The length of the header, how much is written, and its checksum.
     state: &'a mut [u64; 3],
     last: Option<Answer>,
@@ -27,12 +24,10 @@ pub(crate) struct Decoder<'a> {
 impl<'a> Calls<'a> for Decoder<'a> {
     fn new(input: &'a [u8], output: &'a mut [u8], work: &'a mut [u64]) -> Option<Self> {
         let (inflate, rest) = work.split_first_chunk_mut()?;
-        let (tables, rest) = rest.split_first_chunk_mut()?;
         Some(Self {
             input,
             output,
             inflate,
-            tables,
             state: rest.first_chunk_mut()?,
             last: None,
         })
@@ -52,13 +47,9 @@ impl Decoder<'_> {
     /// One call.
     fn go_on(&mut self, limit: u64) -> Result<Answer, Refusal> {
         let first = self.last.is_none();
-        let tables = if first {
-            let tables = Tables::prepare(self.tables);
-            *self.state = [header(self.input, tables)? as u64, 0, 0];
-            tables
-        } else {
-            Tables::prepared(self.tables)
-        };
+        if first {
+            *self.state = [header(self.input)? as u64, 0, 0];
+        }
         let [start, old, crc] = *self.state;
         let start = usize::try_from(start).map_err(|_| Refusal::Truncated)?;
         let body = self.input.get(start..).ok_or(Refusal::Truncated)?;
@@ -72,7 +63,7 @@ impl Decoder<'_> {
         let new = range
             .and_then(|(old, written)| self.output.get(old..written))
             .ok_or(Refusal::Truncated)?;
-        let crc = tables.update(u32::try_from(crc).unwrap_or(0), new);
+        let crc = update(u32::try_from(crc).unwrap_or(0), new);
         *self.state = [start as u64, written, u64::from(crc)];
         let Some(consumed) = consumed else {
             return Ok(Answer::More { written });
@@ -96,7 +87,7 @@ impl Decoder<'_> {
 }
 
 /// The length of a member's header.
-fn header(input: &[u8], tables: Tables<'_>) -> Result<usize, Refusal> {
+fn header(input: &[u8]) -> Result<usize, Refusal> {
     let start = input.first_chunk::<10>().ok_or(Refusal::Truncated)?;
     let [0x1f, 0x8b, 8, flags @ 0..32, ..] = *start else {
         return Err(Refusal::BadHeader);
@@ -118,7 +109,7 @@ fn header(input: &[u8], tables: Tables<'_>) -> Result<usize, Refusal> {
     }
     let before = input.get(..at).ok_or(Refusal::Truncated)?;
     if flags & 2 != 0 {
-        if u32::from(pair(input, at)?) != tables.update(0, before) & 0xffff {
+        if u32::from(pair(input, at)?) != update(0, before) & 0xffff {
             return Err(Refusal::BadHeader);
         }
         at = at.wrapping_add(2);
