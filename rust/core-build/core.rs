@@ -16,10 +16,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// A core to link: one Lean module and what it exports.
+/// A core to link: a Lean module, those it calls, and what it exports.
 pub(crate) struct Core {
     /// The module, after `LeanGz.Core.`.
     pub(crate) module: &'static str,
+    /// The other modules with code that it calls.
+    pub(crate) with: &'static [&'static str],
     /// Its calls: the symbol, its type in Rust and its type in C. In C, the
     /// caller's memory is a `lean_object *`.
     pub(crate) calls: &'static [(&'static str, &'static str, &'static str)],
@@ -46,11 +48,12 @@ impl Core {
         let turn = fs::File::create(root.join(".lake/rust-build.lock"))?;
         turn.lock()?;
         let module = self.module;
+        let modules = || self.with.iter().chain([&self.module]);
         run(Command::new("lake")
             .current_dir(&root)
             // The proof is built too: a core never links without it.
             .args(["build", &format!("LeanGz.Refinement.{module}")])
-            .arg(format!("LeanGz.Core.{module}:c")))?;
+            .args(modules().map(|module| format!("LeanGz.Core.{module}:c"))))?;
         let prefix =
             run(Command::new("lake")
                 .current_dir(&root)
@@ -58,8 +61,10 @@ impl Core {
         turn.unlock()?;
 
         let tools = Path::new(prefix.trim());
-        let object = self.compile(&root, tools, &out)?;
-        self.link_alone(&root, tools, &out, &object)?;
+        let objects = modules()
+            .map(|module| self.compile(module, &root, tools, &out))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.link_alone(&root, tools, &out, &objects)?;
         let archive = out.join(format!("liblean_gz_{module}.a"));
         if archive.exists() {
             fs::remove_file(&archive)?;
@@ -67,29 +72,40 @@ impl Core {
         run(Command::new(tools.join("bin/llvm-ar"))
             .arg("rcs")
             .arg(&archive)
-            .arg(&object))?;
+            .args(&objects))?;
         self.declare(&out)?;
         println!("cargo::rustc-link-search=native={}", out.display());
         println!("cargo::rustc-link-lib=static=lean_gz_{module}");
         Ok(())
     }
 
-    /// Compiles the module's C, with an assertion on the type of each call.
-    fn compile(&self, root: &Path, tools: &Path, out: &Path) -> Result<PathBuf, Box<dyn Error>> {
+    /// Compiles a module's C. That of the core itself has an assertion on the type of each call.
+    fn compile(
+        &self,
+        module: &str,
+        root: &Path,
+        tools: &Path,
+        out: &Path,
+    ) -> Result<PathBuf, Box<dyn Error>> {
         let generated = root
             .join(".lake/build/ir/LeanGz/Core")
-            .join(self.module)
+            .join(module)
             .with_extension("c");
         let mut source = format!("#include \"{}\"\n", generated.display());
-        for (name, _, c) in self.calls {
+        let calls = if module == self.module {
+            self.calls
+        } else {
+            &[]
+        };
+        for (name, _, c) in calls {
             source.push_str(&format!(
                 "_Static_assert(__builtin_types_compatible_p(__typeof__({name}), {c}), \
                  \"{name} is not {c}\");\n"
             ));
         }
-        let path = out.join("core.c");
+        let path = out.join(format!("{module}.c"));
         fs::write(&path, source)?;
-        let object = out.join("core.o");
+        let object = out.join(format!("{module}.o"));
         run(Command::new(tools.join("bin/clang"))
             .args(target_flags(&env::var("TARGET")?)?)
             .args(["-std=c11", "-O2", "-ffreestanding", "-nostdinc"])
@@ -114,7 +130,7 @@ impl Core {
         root: &Path,
         tools: &Path,
         out: &Path,
-        object: &Path,
+        objects: &[PathBuf],
     ) -> Result<(), Box<dyn Error>> {
         run(Command::new(tools.join("bin/ld.lld"))
             .arg("--gc-sections")
@@ -127,7 +143,7 @@ impl Core {
             .arg(root.join("rust/core-build/alone.ld"))
             .arg("-o")
             .arg(out.join("alone.elf"))
-            .arg(object))
+            .args(objects))
         .map_err(|e| format!("the core does not stand alone: {e}"))?;
         Ok(())
     }

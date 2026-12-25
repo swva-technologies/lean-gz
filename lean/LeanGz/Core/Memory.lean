@@ -7,7 +7,7 @@ import LeanGz.Promises
 A core reads the compressed bytes (`Input`), and changes the output region and the work area.
 Lean would allocate to give back two changed memories, so one value, `Mem`, stands for both.
 In the compiled code a `Mem` is the work area's address and nothing else. The output's address
-goes beside it as an `Output`, which only the stores into that region use.
+goes beside it as an `Output`, which only the loads and stores of that region use.
 
 The `extern` definitions here are trusted: nothing proves that the C text does what the Lean
 definition beside it says. These facts make them right.
@@ -34,15 +34,14 @@ count covers loops inside loops. The method is lean-boot's.
 
 namespace LeanGz
 
-/-- A load of the input, or an access of the output or the work area that keeps to its size,
-with `n` bytes of input, `c` of output and `w` words of work area. No core reads the output
-yet. -/
+/-- A load of the input, or an access of the output or the work area, that keeps to its size, with
+`n` bytes of input, `c` of output and `w` words of work area. -/
 def Access.Inside (a : Access) (n c w : Nat) : Prop :=
   match a.region, a.store with
   | .input, false => a.start + a.length ≤ n
-  | .output, true => a.start + a.length ≤ c
+  | .output, _ => a.start + a.length ≤ c
   | .work, _ => a.start + a.length ≤ 8 * w
-  | _, _ => False
+  | .input, true => False
 
 /-- What changed between two memories was stored to. -/
 def Honest (before after : Memory) (accesses : List Access) : Prop :=
@@ -122,6 +121,13 @@ def noteInput (m : Mem n c w) (i length : UInt64) (h : i.toNat + length.toNat �
 def noteWork (m : Mem n c w) (i : UInt64) (h : i.toNat < w.toNat) : Mem n c w :=
   m.noted ⟨.work, false, 8 * i.toNat, 8⟩ (by simp only [Access.Inside]; omega)
 
+/-- Says that `length` bytes of the output from `i` are about to be loaded. That they are bytes
+these calls wrote is for the core's proof to show. Nothing happens when it runs. -/
+@[extern c inline "#4"]
+def noteOutput (m : Mem n c w) (i length : UInt64) (h : i.toNat + length.toNat ≤ c.toNat) :
+    Mem n c w :=
+  m.noted ⟨.output, false, i.toNat, length.toNat⟩ h
+
 /-- Loads byte `i` of the input. -/
 @[extern c inline "((uint64_t)((uint8_t const *)#5)[#6])"]
 def inputByte (m : @& Mem n c w) (t : @& Input n) (i : UInt64)
@@ -133,6 +139,18 @@ def inputByte (m : @& Mem n c w) (t : @& Input n) (i : UInt64)
 def inputWord (m : @& Mem n c w) (t : @& Input n) (i : UInt64)
     (_h : m.log.head? = some ⟨.input, false, i.toNat, 8⟩) : UInt64 :=
   UInt64.ofNat (littleEndian ((t.bytes.drop i.toNat).take 8))
+
+/-- Loads byte `i` of the output. -/
+@[extern c inline "((uint64_t)((uint8_t const *)#5)[#6])"]
+def outputByte (m : @& Mem n c w) (_o : @& Output c) (i : UInt64)
+    (_h : m.log.head? = some ⟨.output, false, i.toNat, 1⟩) : UInt64 :=
+  (m.now.output i.toNat).toUInt64
+
+/-- Loads the eight bytes of the output from `i`, the first one lowest. -/
+@[extern c inline "({ uint64_t v; __builtin_memcpy(&v, (uint8_t const *)#5 + #6, 8); v; })"]
+def outputWord (m : @& Mem n c w) (_o : @& Output c) (i : UInt64)
+    (_h : m.log.head? = some ⟨.output, false, i.toNat, 8⟩) : UInt64 :=
+  UInt64.ofNat (littleEndian ((List.range 8).map fun k => m.now.output (i.toNat + k)))
 
 /-- Loads word `i` of the work area. -/
 @[extern c inline "((uint64_t const *)#4)[#5]"]
@@ -166,6 +184,12 @@ def stored (m : Mem n c w) (i : UInt64) (length : Nat) (byte : Nat → UInt8)
 def putByte (m : Mem n c w) (_o : @& Output c) (i v : UInt64) (h : i.toNat + 1 ≤ c.toNat) :
     Mem n c w :=
   m.stored i 1 (fun _ => v.toUInt8) h
+
+/-- Stores the four lowest bytes of `v` in the output from `i`, the lowest one first. -/
+@[extern c inline "({ uint32_t v = (uint32_t)#7; __builtin_memcpy((uint8_t *)#5 + #6, &v, 4); #4; })"]
+def putHalf (m : Mem n c w) (_o : @& Output c) (i v : UInt64) (h : i.toNat + 4 ≤ c.toNat) :
+    Mem n c w :=
+  m.stored i 4 (fun k => UInt8.ofNat (v.toNat / 256 ^ k)) h
 
 /-- Stores the eight bytes of `v` in the output from `i`, the lowest one first. -/
 @[extern c inline "({ uint64_t v = #7; __builtin_memcpy((uint8_t *)#5 + #6, &v, 8); #4; })"]
@@ -218,6 +242,18 @@ def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
     (h : i.toNat + 8 ≤ n.toNat) (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteInput i 8 h
   next (m.inputWord t i rfl) m
+
+/-- Loads byte `i` of the output and goes on with it. -/
+@[inline] def withOutputByte {α : Type} (m : Mem n c w) (o : @& Output c) (i : UInt64)
+    (h : i.toNat + 1 ≤ c.toNat) (next : UInt64 → Mem n c w → α) : α :=
+  let m := m.noteOutput i 1 h
+  next (m.outputByte o i rfl) m
+
+/-- Loads the eight bytes of the output from `i` and goes on with them. -/
+@[inline] def withOutputWord {α : Type} (m : Mem n c w) (o : @& Output c) (i : UInt64)
+    (h : i.toNat + 8 ≤ c.toNat) (next : UInt64 → Mem n c w → α) : α :=
+  let m := m.noteOutput i 8 h
+  next (m.outputWord o i rfl) m
 
 /-- Loads word `i` of the work area and goes on with it. -/
 @[inline] def withWork {α : Type} (m : Mem n c w) (i : UInt64) (h : i.toNat < w.toNat)

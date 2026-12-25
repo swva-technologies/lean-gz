@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 name = "LeanGz"
-version = "0.4.0"
+version = "0.5.0"
 defaultTargets = ["LeanGz", "LeanGzAudit", "answers"]
 srcDir = "lean"
 
@@ -19,4 +19,10 @@ leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsErro
 [[lean_exe]]
 name = "answers"
 root = "Answers"
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }
+
+# Prints the specification's answers for the test program, `rust/lean-gz-test`.
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }

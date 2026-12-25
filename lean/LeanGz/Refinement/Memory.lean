@@ -9,11 +9,81 @@ What each load and store does, and the rule for the one loop.
 
 namespace LeanGz
 
-/-- An access that keeps to its region is one that a call may make. -/
+/-- Every byte that an access covers was stored to by an earlier one. -/
+def Access.ReadsBack (a : Access) (earlier : List Access) : Prop :=
+  a.region = .output → a.store = false →
+    ∀ p, a.Covers p → ∃ w ∈ earlier, w.region = .output ∧ w.store ∧ w.Covers p
+
+/-- An access that keeps to its region is one that a call may make, if what it reads of the output
+was written before. -/
 theorem Access.Inside.allowed {a : Access} {n c w : Nat} (h : a.Inside n c w)
-    (earlier : List Access) : a.Allowed n c (8 * w) earlier := by
-  simp only [Access.Inside, Access.Allowed] at h ⊢
-  split at h <;> simp_all
+    {earlier : List Access} (back : a.ReadsBack earlier) : a.Allowed n c (8 * w) earlier := by
+  obtain ⟨region, store, start, length⟩ := a
+  cases region <;> cases store <;> first | exact h | exact back rfl rfl
+
+/-- Where there is no output, nothing is read back. -/
+theorem Access.Inside.readsBack {a : Access} {n w : Nat} (h : a.Inside n 0 w)
+    (earlier : List Access) : a.ReadsBack earlier := by
+  obtain ⟨region, store, start, length⟩ := a
+  rintro rfl _ p ⟨h1, h2⟩
+  simp only [Access.Inside] at h h1 h2
+  omega
+
+/-- What a call may rely on, from its loads and stores with the last one first. Each byte that it read
+of the output was there before the call, below `first`, or was stored earlier in it. And it has
+stored every byte from `first` to before `o`. -/
+structure Backed (first o : Nat) (log : List Access) : Prop where
+  /-- Every load. -/
+  loads : ∀ later a earlier, log = later ++ a :: earlier → a.region = .output → a.store = false →
+    ∀ p, a.Covers p → p < first ∨ ∃ w ∈ earlier, w.region = .output ∧ w.store ∧ w.Covers p
+  /-- Every byte. -/
+  stores : ∀ p, first ≤ p → p < o → ∃ w ∈ log, w.region = .output ∧ w.store ∧ w.Covers p
+
+namespace Backed
+
+variable {first o : Nat} {log : List Access}
+
+theorem nil (first : Nat) : Backed first first [] :=
+  ⟨fun _ _ _ e => (by simp at e), fun _ h h' => absurd h' (Nat.not_lt.mpr h)⟩
+
+theorem cons (h : Backed first o log) (a : Access) {o' : Nat}
+    (load : a.region = .output → a.store = false → a.start + a.length ≤ max first o)
+    (store : ∀ p, o ≤ p → p < o' → a.region = .output ∧ a.store ∧ a.Covers p) :
+    Backed first o' (a :: log) where
+  loads later b earlier e hr hs p hp := by
+    cases later with
+    | nil =>
+      cases e
+      have := load hr hs
+      have := hp.2
+      by_cases hf : p < first
+      · exact .inl hf
+      · exact .inr (h.stores p (by omega) (by omega))
+    | cons _ later => cases e; exact h.loads later b earlier rfl hr hs p hp
+  stores p hp hp' := by
+    by_cases hlt : p < o
+    · exact (h.stores p hp hlt).imp fun _ ⟨hw, h⟩ => ⟨.tail _ hw, h⟩
+    · exact ⟨a, .head _, store p (by omega) hp'⟩
+
+/-- An access of the input or of the work area changes nothing. -/
+theorem other (h : Backed first o log) (a : Access) (ha : a.region ≠ .output) :
+    Backed first o (a :: log) :=
+  h.cons a (fun e => absurd e ha) fun _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)
+
+/-- A load of bytes that are there. -/
+theorem load (h : Backed first o log) (start length : Nat) (hl : start + length ≤ o) :
+    Backed first o (⟨.output, false, start, length⟩ :: log) :=
+  h.cons _ (fun _ _ => Nat.le_trans hl (Nat.le_max_right _ _)) fun _ h1 h2 =>
+    absurd h2 (Nat.not_lt.mpr h1)
+
+/-- A store of bytes that leaves no gap. -/
+theorem store (h : Backed first o log) (start length : Nat) {o' : Nat} (h1 : start ≤ o)
+    (h2 : o' ≤ max o (start + length)) :
+    Backed first o' (⟨.output, true, start, length⟩ :: log) :=
+  h.cons _ (fun _ e => by cases e) fun _ p1 p2 => ⟨rfl, rfl, by
+    constructor <;> simp only <;> omega⟩
+
+end Backed
 
 namespace Core
 

@@ -325,7 +325,7 @@ lowest 15 bits, the first one lowest. `mask` picks the lowest `p`. -/
 -/
 
 /-- The size of the work area, in words. -/
-abbrev size : UInt64 := 3040
+abbrev size : UInt64 := 3120
 
 /-- Where the code lengths are. -/
 abbrev lengthsAt : UInt64 := 2720
@@ -344,39 +344,22 @@ for distances. Goes on with 1, or with 0 if the lengths are refused. -/
     m.withWork (lengthsAt + 256) (by decide) fun x m =>
     if lengthOf x = 0 then next 0 m
     else (build lengthsAt count m literals (by
-        show 2720 + count.toNat ≤ 3040
+        show 2720 + count.toNat ≤ 3120
         have h : count.toNat ≤ 288 := h
         omega)).withWork 2048 (by decide) fun v m =>
       if v = 1 then (build (lengthsAt + count) count' m distances (by
-          have both : 2720 + count.toNat + count'.toNat ≤ 3040 :=
-            Nat.add_le_add (Nat.add_le_add_left h 2720) h'
+          have both : 2720 + count.toNat + count'.toNat ≤ 3120 :=
+            Nat.le_trans (Nat.add_le_add (Nat.add_le_add_left h 2720) h') (by decide)
           rw [toNat_add_of_le (z := size) (Nat.le_trans (Nat.le_add_right _ _) both)]
           exact both)).withWork 2640 (by decide) fun v m =>
         if v = 0 then next 0 m else next 1 m
       else next 0 m
   else next 0 m else next 0 m else next 0 m
 
-/-- `buildBlock` as a call. -/
-@[export lean_gz_codes_build] def buildCall (count count' : UInt64) (m : Mem 0 0 size) :
-    Reply 0 0 size :=
-  buildBlock count count' m fun v m => m.reply v
-
-/-- Builds the tables of the code for code lengths from its own 19 lengths. Gives 1, or 0 if they
-are refused. -/
-@[export lean_gz_codes_build_lengths] def buildLengthsCall (m : Mem 0 0 size) : Reply 0 0 size :=
+/-- Builds the tables of the code for code lengths from its own 19 lengths. Goes on with 1, or with
+0 if they are refused. -/
+@[inline] def buildLengths {α : Type} (m : Mem n c size) (next : UInt64 → Mem n c size → α) : α :=
   (build lengthsAt 19 m lengths (by decide)).withWork 2640 (by decide) fun v m =>
-    if v = 1 then m.reply 1 else m.reply 0
-
-/-- Reads a literal or a length. -/
-@[export lean_gz_codes_read_literal] def readLiteral (bits : UInt64) (m : Mem 0 0 size) :
-    Reply 0 0 size := read 2047 bits m literals (by decide) fun entry m => m.reply entry
-
-/-- Reads a distance. -/
-@[export lean_gz_codes_read_distance] def readDistance (bits : UInt64) (m : Mem 0 0 size) :
-    Reply 0 0 size := read 255 bits m distances (by decide) fun entry m => m.reply entry
-
-/-- Reads a code length. -/
-@[export lean_gz_codes_read_length] def readLength (bits : UInt64) (m : Mem 0 0 size) :
-    Reply 0 0 size := read 127 bits m lengths (by decide) fun entry m => m.reply entry
+    if v = 1 then next 1 m else next 0 m
 
 end LeanGz.Core.Codes

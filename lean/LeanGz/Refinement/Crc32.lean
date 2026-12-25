@@ -301,10 +301,11 @@ def crc32Checksum : Checksum where
       (r.value.toUInt32, r.mem.log.reverse, r.mem.rounds)
     else (crc, [], 0)
 
-/-- The accesses on a memory's list are allowed, first to last. -/
-theorem allAllowed_log {n c w : UInt64} (m : Mem n c w) {size : Nat} (h : n.toNat = size) :
-    AllAllowed m.log.reverse size c.toNat (8 * w.toNat) := fun earlier a later e =>
-  h ▸ (m.inside a (List.mem_reverse.mp (e ▸ by simp))).allowed earlier
+/-- The accesses on a memory's list are allowed, first to last, where there is no output. -/
+theorem allAllowed_log {n w : UInt64} (m : Mem n 0 w) {size : Nat} (h : n.toNat = size) :
+    AllAllowed m.log.reverse size 0 (8 * w.toNat) := fun earlier a later e =>
+  have inside := m.inside a (List.mem_reverse.mp (e ▸ by simp))
+  h ▸ inside.allowed (inside.readsBack earlier)
 
 theorem crc32_keeps : Crc32.Promise crc32Checksum where
   exact work done input h := by

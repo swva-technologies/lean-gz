@@ -11,7 +11,6 @@
 
 #[cfg(target_os = "none")]
 mod bare_metal;
-mod codes;
 mod crc32;
 #[cfg(target_os = "none")]
 mod measure;
@@ -20,7 +19,7 @@ mod written;
 mod written_codes;
 mod written_crc32;
 
-use lean_gz_stored::{Answer, WORK_WORDS};
+use lean_gz_inflate::{Answer, WORK_WORDS};
 
 /// One input on its way to being decoded, as a caller sees it.
 trait Calls<'a> {
@@ -43,10 +42,10 @@ struct Linked;
 
 impl Decoder for Linked {
     const NAME: &str = "compiled from Lean";
-    type Calls<'a> = lean_gz_stored::Decoder<'a>;
+    type Calls<'a> = lean_gz_inflate::Decoder<'a>;
 }
 
-impl<'a> Calls<'a> for lean_gz_stored::Decoder<'a> {
+impl<'a> Calls<'a> for lean_gz_inflate::Decoder<'a> {
     fn new(input: &'a [u8], output: &'a mut [u8], work: &'a mut [u64; WORK_WORDS]) -> Self {
         Self::new(input, output, work)
     }
@@ -56,48 +55,52 @@ impl<'a> Calls<'a> for lean_gz_stored::Decoder<'a> {
     }
 }
 
-/// The one written in Rust, which copies as the core does or with the library's routine.
-struct Written<const LIBRARY: bool>;
+/// The one written in Rust.
+struct Written;
 
-impl<const LIBRARY: bool> Decoder for Written<LIBRARY> {
-    const NAME: &str = if LIBRARY {
-        "written in Rust, library copy"
-    } else {
-        "written in Rust"
-    };
-    type Calls<'a> = written::Decoder<'a, LIBRARY>;
+impl Decoder for Written {
+    const NAME: &str = "written in Rust";
+    type Calls<'a> = written::Decoder<'a>;
 }
 
 /// Replays with one decoder, and says how that went.
-fn replayed<D: Decoder>(out: &mut impl core::fmt::Write) -> bool {
-    match replay::replay::<D>() {
+fn replayed<D: Decoder>(vectors: &str, what: &str, out: &mut impl core::fmt::Write) -> bool {
+    match replay::replay::<D>(vectors) {
         Ok(calls) => writeln!(
             out,
-            "stored blocks, {}: {calls} answers agree with the specification",
+            "{what}, {}: {calls} answers agree with the specification",
             D::NAME
         )
         .is_ok(),
         Err(why) => {
             // The result is false whether or not this can be printed.
-            let _ = writeln!(out, "stored blocks, {}: {why}", D::NAME);
+            let _ = writeln!(out, "{what}, {}: {why}", D::NAME);
             false
         }
     }
 }
 
-/// Replays with everything there is.
+/// Replays the vectors that are built in.
 fn replay_all(out: &mut impl core::fmt::Write) -> bool {
-    replayed::<Linked>(out)
-        & replayed::<Written<false>>(out)
-        & replayed::<Written<true>>(out)
+    replayed::<Linked>(replay::VECTORS, "inflate", out)
+        & replayed::<Written>(replay::VECTORS, "inflate", out)
         & crc32::replay_all(out)
-        & codes::replay_all(out)
+}
+
+/// Replays streams of real files with changes in them, from the text of a file.
+fn replay_mutated(vectors: &str, out: &mut impl core::fmt::Write) -> bool {
+    replayed::<Linked>(vectors, "inflate, changed files", out)
+        & replayed::<Written>(vectors, "inflate, changed files", out)
 }
 
 #[cfg(not(target_os = "none"))]
 fn main() -> std::process::ExitCode {
     let mut said = String::new();
-    let good = replay_all(&mut said);
+    let mut good = replay_all(&mut said);
+    // Beside that, `scripts/test_cores.py` names a file of vectors.
+    for name in std::env::args_os().skip(1) {
+        good &= std::fs::read_to_string(name).is_ok_and(|text| replay_mutated(&text, &mut said));
+    }
     print!("{said}");
     std::process::ExitCode::from(u8::from(!good))
 }

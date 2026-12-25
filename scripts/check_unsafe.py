@@ -16,12 +16,10 @@ from rust_tools import RUST, TARGET, run
 
 ALLOWED = {
     # The faces of the cores, with the declarations their build scripts write.
-    "lean-gz-codes/src/lib.rs",
-    "lean-gz-codes: calls.rs",
     "lean-gz-crc32/src/lib.rs",
     "lean-gz-crc32: calls.rs",
-    "lean-gz-stored/src/lib.rs",
-    "lean-gz-stored: calls.rs",
+    "lean-gz-inflate/src/lib.rs",
+    "lean-gz-inflate: calls.rs",
     # The test program, which is never part of a product.
     "lean-gz-test/src/bare_metal.rs",
 }

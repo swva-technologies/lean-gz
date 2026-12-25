@@ -416,6 +416,28 @@ theorem codeOf_free (hl : ∀ n ∈ lengths, n ≤ longestWord) (hu : used lengt
   have h2 := ((wordOf_prefix hl hu ht _).mp (List.prefix_refl _)).2
   rw [h1.unique h2]
 
+/-- A symbol that is read is one that has a word. -/
+theorem Code.read_mem {code : Code} {bits rest : Bits} (h : code.read bits = .ok (s, rest)) :
+    ∃ word, (word, s) ∈ code := by
+  induction bits generalizing code with
+  | nil => unfold Code.read at h; split at h <;> cases h
+  | cons b bits ih =>
+    unfold Code.read at h
+    dsimp only at h
+    split at h
+    · next he =>
+      cases h
+      exact ⟨_, Code.mem_after.mp (List.mem_of_find?_eq_some he)⟩
+    · split at h
+      · cases h
+      · obtain ⟨word, hw⟩ := ih h
+        exact ⟨_, Code.mem_after.mp hw⟩
+
+theorem read_lt {bits rest : Bits} (h : (codeOf lengths).read bits = .ok (s, rest)) :
+    s < lengths.length :=
+  have ⟨_, hw⟩ := Code.read_mem h
+  lt_of_getD (mem_codeOf.mp hw).1
+
 theorem wordOf_ne_nil (h : lengths.getD s 0 ≠ 0) : wordOf lengths s ≠ [] := by
   intro e
   have := congrArg List.length e

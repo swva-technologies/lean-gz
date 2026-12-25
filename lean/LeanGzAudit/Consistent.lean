@@ -207,9 +207,6 @@ theorem standIn_keeps (spec : Nat → List UInt8 → Result) (budget : Budget)
     rw [b p (by omega) (by omega)]
     exact (if_pos (by simp only [already, if_true]; omega)).symm
 
-/-- The list for stored blocks can be met. -/
-theorem stored_consistent : ∃ d, Stored.Promise d := ⟨_, standIn_keeps _ _ inflateStored_size⟩
-
 /-- The list for inflate can be met. -/
 theorem inflate_consistent : ∃ d, Inflate.Promise d := ⟨_, standIn_keeps _ _ inflate_size⟩
 

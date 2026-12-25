@@ -13,9 +13,8 @@ publish.workspace = true
 raspberry-pi = []
 
 [dependencies]
-lean-gz-codes = { path = "../lean-gz-codes" }
 lean-gz-crc32 = { path = "../lean-gz-crc32" }
-lean-gz-stored = { path = "../lean-gz-stored" }
+lean-gz-inflate = { path = "../lean-gz-inflate" }
 
 [lints]
 workspace = true

@@ -24,7 +24,7 @@ theorem codes_unambiguous : Codes.Promise := codes_keep
 /-- The CRC-32 that runs keeps its list. -/
 theorem crc32_core : Crc32.Promise crc32Checksum := crc32_keeps
 
-/-- The stored-block decoder that runs keeps its list. -/
-theorem stored_decoder : Stored.Promise storedDecoder := stored_keeps
+/-- The DEFLATE decoder that runs keeps its list. -/
+theorem inflate_core : Inflate.Promise inflateDecoder := inflate_keeps
 
 end LeanGzAudit
