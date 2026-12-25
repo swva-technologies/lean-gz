@@ -125,6 +125,39 @@ theorem readItems_eq (codes : Codes) (capacity : Nat) (bits : Bits) (out : Array
   rw [readItems]
   split <;> next e => rw [e]
 
+/-- One step of `readLengths`. -/
+theorem readLengths_eq (code : Code) (total : Nat) (done : List Nat) (bits : Bits) :
+    readLengths code total done bits =
+      if done.length = total then .ok (done, bits)
+      else match code.read bits with
+        | .error why => .error why
+        | .ok (symbol, rest) =>
+          if symbol < 16 then readLengths code total (done ++ [symbol]) rest
+          else
+            let (width, least) :=
+              if symbol = 16 then (2, 3) else if symbol = 17 then (3, 3) else (7, 11)
+            match takeNumber width rest with
+            | .error why => .error why
+            | .ok (extra, rest) =>
+              match if symbol = 16 then done.getLast? else some 0 with
+              | none => .error .badCodeLengths
+              | some length =>
+                if total < done.length + least + extra then .error .badCodeLengths
+                else readLengths code total (done ++ .replicate (least + extra) length) rest := by
+  rw [readLengths]
+  split
+  · rfl
+  · split
+    · next e => rw [e]
+    · next e =>
+      rw [e]
+      dsimp only
+      split
+      · rfl
+      · split
+        · next e => rw [e]
+        · next e => rw [e]; rfl
+
 /-! ## Matches -/
 
 theorem copyMatch_add (out : Array UInt8) (distance a b : Nat) :

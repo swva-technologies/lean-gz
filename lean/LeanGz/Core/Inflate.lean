@@ -359,60 +359,66 @@ place in the input after them, which it keeps in the work area. -/
 /-- The least that a repeat stands for. -/
 @[inline] def repeatLeast (symbol : UInt64) : UInt64 := if symbol = 18 then 11 else 3
 
-/-- Reads one code length or one repeat, from a buffer that was just filled. `k` lengths are there. -/
-@[inline] def lengthsItem {left total : UInt64} (i buf count k : UInt64) (m : Mem n c size)
-    (ht : total.toNat ≤ 320) :
-    Round n c size (fun _ _ _ _ k => k.toNat ≤ total.toNat) (Mem n c size) left :=
-  if hk : total ≤ k then .stop (keepBits m i buf count)
+/-- What a round of the loop over code lengths knows: `k` of them are there. -/
+@[reducible] def Within (total : UInt64) : Known := fun _ _ _ _ k => k.toNat ≤ total.toNat
+
+/-- Repeats a length `times` times from place `k` on: the one before it for symbol 16, and otherwise
+0. -/
+@[inline] def putRepeat {left total : UInt64} (symbol times i buf count k : UInt64) (m : Mem n c size)
+    (ht : total.toNat ≤ 320) (hk : k.toNat < total.toNat) :
+    Round n c size (Within total) (Mem n c size) left :=
+  have et := sub_toNat (Nat.le_of_lt hk)
+  if hl : total - k < times then .stop (answer m 6)
   else
-    have hk : k.toNat < total.toNat := Nat.lt_of_not_le hk
-    have e720 : (2720 : UInt64).toNat = 2720 := rfl
+    have hl : times.toNat ≤ (total - k).toNat := Nat.le_of_not_lt hl
     have esize : size.toNat = 3120 := rfl
+    have e720 : (2720 : UInt64).toNat = 2720 := rfl
     have ek : (Codes.lengthsAt + k).toNat = 2720 + k.toNat :=
       place_toNat (b := 320) (by omega) (by decide)
+    have room : (Codes.lengthsAt + k).toNat + times.toNat ≤ size.toNat := by omega
+    have good : (k + times).toNat ≤ total.toNat := by
+      rw [toNat_add_of_le (z := total) (by omega)]; omega
+    if h16 : symbol = 16 ∧ k ≠ 0 then
+      have h1 : 1 ≤ k.toNat := Nat.one_le_iff_ne_zero.mpr fun e => h16.2 (UInt64.toNat_inj.mp e)
+      m.withWork (Codes.lengthsAt + k - 1) (by
+        rw [sub_toNat (by simp only [UInt64.reduceToNat]; omega)]
+        simp only [UInt64.reduceToNat]; omega) fun last m =>
+      .again i buf count (k + times) (store (Codes.lengthsAt + k) times (fun _ => last) m room) good
+    else
+      .again i buf count (k + times) (store (Codes.lengthsAt + k) times (fun _ => 0) m room) good
+
+/-- What a symbol of the length code stands for: a length, or a repeat with its extra bits. -/
+@[inline] def putLength {left total : UInt64} (symbol i buf count k : UInt64) (m : Mem n c size)
+    (ht : total.toNat ≤ 320) (hk : k.toNat < total.toNat) :
+    Round n c size (Within total) (Mem n c size) left :=
+  if symbol < 16 then
+    .again i buf count (k + 1) (m.setWork (Codes.lengthsAt + k) symbol
+      (place_lt (b := 320) (Nat.lt_of_lt_of_le hk ht) (by decide))) (by
+        rw [Within, toNat_add_of_le (z := total) (by simp only [UInt64.reduceToNat]; omega)]
+        simp only [UInt64.reduceToNat]; omega)
+  else
+    let width := repeatWidth symbol
+    if count < width then .stop (answer m 2)
+    else if symbol = 16 ∧ k = 0 then .stop (answer m 6)
+    else putRepeat symbol (repeatLeast symbol + lowest buf width) i (buf >>> width) (count - width) k m
+      ht hk
+
+/-- Reads one code length or one repeat, from a buffer that was just filled. `k` lengths are there. -/
+@[inline] def lengthsItem {left total : UInt64} (i buf count k : UInt64) (m : Mem n c size)
+    (ht : total.toNat ≤ 320) : Round n c size (Within total) (Mem n c size) left :=
+  if hk : total ≤ k then .stop (keepBits m i buf count)
+  else
     Codes.read 127 buf m Codes.lengths (by decide) fun entry m =>
     if entry = 0 then .stop (answer m 7)
-    else
-      let bits := entry &&& 15
-      let symbol := entry >>> 4
-      if count < bits then .stop (answer m 2)
-      else if symbol < 16 then
-        .again i (buf >>> bits) (count - bits) (k + 1)
-          (m.setWork (Codes.lengthsAt + k) symbol (by omega)) (by
-            rw [toNat_add_of_le (z := total) (by simp only [UInt64.reduceToNat]; omega)]
-            simp only [UInt64.reduceToNat]; omega)
-      else
-        let buf := buf >>> bits
-        let count := count - bits
-        let width := repeatWidth symbol
-        if count < width then .stop (answer m 2)
-        else if symbol = 16 ∧ k = 0 then .stop (answer m 6)
-        else
-          let times := repeatLeast symbol + lowest buf width
-          have et := sub_toNat (Nat.le_of_lt hk)
-          if hl : total - k < times then .stop (answer m 6)
-          else
-            have hl : times.toNat ≤ (total - k).toNat := Nat.le_of_not_lt hl
-            have room : (Codes.lengthsAt + k).toNat + times.toNat ≤ size.toNat := by omega
-            have good : (k + times).toNat ≤ total.toNat := by
-              rw [toNat_add_of_le (z := total) (by omega)]; omega
-            if h16 : symbol = 16 ∧ k ≠ 0 then
-              have h1 : 1 ≤ k.toNat := Nat.one_le_iff_ne_zero.mpr fun e =>
-                h16.2 (UInt64.toNat_inj.mp e)
-              m.withWork (Codes.lengthsAt + k - 1) (by
-                rw [sub_toNat (by simp only [UInt64.reduceToNat]; omega)]
-                simp only [UInt64.reduceToNat]; omega) fun last m =>
-              .again i (buf >>> width) (count - width) (k + times)
-                (store (Codes.lengthsAt + k) times (fun _ => last) m room) good
-            else
-              .again i (buf >>> width) (count - width) (k + times)
-                (store (Codes.lengthsAt + k) times (fun _ => 0) m room) good
+    else if count < entry &&& 15 then .stop (answer m 2)
+    else putLength (entry >>> 4) i (buf >>> (entry &&& 15)) (count - (entry &&& 15)) k m ht
+      (Nat.lt_of_not_le hk)
 
 /-- Reads `total` code lengths. -/
 @[noinline] def readLengths (t : @& Input n) (total : UInt64) (m : Mem n c size)
     (ht : total.toNat ≤ 320) : Mem n c size :=
   withBits m fun i buf count m =>
-  loop (fun _ _ _ _ k => k.toNat ≤ total.toNat) (total + 1) i buf count 0 m (Nat.zero_le _)
+  loop (Within total) (total + 1) i buf count 0 m (Nat.zero_le _)
     (fun _ i buf count k m _ _ =>
       refill t i buf count m fun i buf count m => lengthsItem i buf count k m ht)
     fun _ _ _ _ m _ => m

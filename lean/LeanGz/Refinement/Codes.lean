@@ -192,6 +192,20 @@ theorem read_spec {lengths : List Nat} (mask bits : UInt64) (rest : Bits)
 
 /-! ## The tables of a block -/
 
+theorem buildBlock_next {α : Type} (count count' : UInt64) (m : Mem n c size)
+    (next : UInt64 → Mem n c size → α) : buildBlock count count' m next =
+      next (buildBlock count count' m Prod.mk).1 (buildBlock count count' m Prod.mk).2 := by
+  unfold buildBlock
+  simp only [Mem.withWork_eq]
+  repeat' split
+  all_goals rfl
+
+theorem buildLengths_next {α : Type} (m : Mem n c size) (next : UInt64 → Mem n c size → α) :
+    buildLengths m next = next (buildLengths m Prod.mk).1 (buildLengths m Prod.mk).2 := by
+  unfold buildLengths
+  simp only [Mem.withWork_eq]
+  split <;> rfl
+
 /-- **The codes of a block.** From its code lengths, `count` for literals and then `count'` for
 distances, `buildBlock` goes on with 1 if the specification accepts them and with 0 if it refuses
 them. If it accepts them, both codes have their tables. -/
