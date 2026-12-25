@@ -4,7 +4,7 @@ import LeanGz.Core.Memory
 /-!
 # How to prove something of a core
 
-What each load and store does, and the rule for the one loop.
+What each load and store does, and the rules for the two loops.
 -/
 
 namespace LeanGz
