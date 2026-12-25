@@ -448,9 +448,9 @@ theorem prepare_from (hm : m.before = b) (t : Input n) : (prepare t m).before = 
   simp only [Mem.before_setWork, before_keep]
   exact store_from (store_from (keepTail_from hm ..) ..) ..
 
-theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m : Mem n c size) :
-    (call n c first limit t out m).before = m.before := by
-  unfold call
+theorem decode_before (first limit : UInt64) (t : Input n) (out : Output c) (m : Mem n c size) :
+    (decode first limit t out m).before = m.before := by
+  unfold decode
   dsimp only
   rw [Mem.withWork_eq]
   generalize hg : (if first ≠ 0 then prepare t m else m) = m'
@@ -462,5 +462,8 @@ theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m
   split
   · exact run_from (m := m'.noteWork _ _) hm' ..
   · exact hm'
+
+theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m : Mem n c size) :
+    (call n c first limit t out m).before = m.before := decode_before ..
 
 end LeanGz.Core.Inflate

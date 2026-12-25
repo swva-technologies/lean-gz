@@ -23,7 +23,7 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
     (hold : Holds old first m out) (written : o.toNat = out.size) (room : out.size ≤ c.toNat)
     (place : Place m.now.work i buf count o) (hb : Buffer t.bytes i buf count rest)
     (lasting : Lasting t.bytes m.now.work) (status : m.now.work 3104 = going)
-    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size + 128)
+    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size + 128)
     (hwhole : whole = readBlocks c.toNat rest out) :
     ∃ last bits, Opened t.bytes old first out whole last a b bits (header t m) ∧
       bits ≤ rest.length ∧ (bits + 3 ≤ rest.length ∨ (header t m).now.work 3104 ≠ going) := by
@@ -90,7 +90,7 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
     · exact (lasting.fixed ((same _ (by omega)).symm.trans h)).congr fun j _ _ _ => same j (by omega)
   have status' := (same 3104 (by omega)).trans status
   have ho := (same 3106 (by omega)).trans place.o
-  have paid' : m3.rounds + owed m3.now.work + 128 * rest1.length + a ≤ b + 4 * out.size := by
+  have paid' : m3.rounds + owed m3.now.work + 128 * rest1.length + a ≤ b + 2 * out.size := by
     rw [show owed m3.now.work = owed m.now.work by unfold owed; rw [same _ (by omega)]]; omega
   refine ⟨last, rest1.length, ?_, by omega, .inl (by omega)⟩
   by_cases t0 : type = 0
@@ -151,7 +151,7 @@ def Ready (input : List UInt8) (old : Nat → UInt8) (first : Nat) (whole : Deco
     (left : UInt64) (m : Mem n c size) : Prop :=
   ∃ out rest, Holds old first m out ∧ out.size ≤ stop ∧ rest.length ≤ bits ∧
     m.now.work 3104 = going ∧ Between input c.toNat whole m.now.work out rest ∧
-    m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size ∧
+    m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size ∧
     4 * (2 ^ 64 - 1 - left.toNat) + rest.length ≤
       8 * input.length + if m.now.work 3110 = 1 then 1 else 0
 
@@ -159,7 +159,7 @@ def Ready (input : List UInt8) (old : Nat → UInt8) (first : Nat) (whole : Deco
 def Ended (input : List UInt8) (old : Nat → UInt8) (first : Nat) (whole : Decoded) (stop a b bits : Nat)
     (m : Mem n c size) : Prop :=
   ∃ out rest, Holds old first m out ∧ out.size ≤ stop ∧ rest.length ≤ bits ∧
-    m.rounds + 128 * rest.length + a ≤ b + 4 * out.size + 2600 ∧
+    m.rounds + 128 * rest.length + a ≤ b + 2 * out.size + 2600 ∧
     (m.now.work 3104 = 0 ∧ whole = (out, .ok rest) ∧
         (m.now.work 3105).toNat = input.length - rest.length / 8 ∧
         (m.now.work 3106).toNat = out.size ∨
@@ -276,7 +276,7 @@ theorem run_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63) 
     {stop : UInt64} (hc : stop.toNat ≤ c.toNat) {whole : Decoded} {out : Array UInt8} {rest : Bits}
     {m : Mem n c size} (hold : Holds old first m out) (room : out.size ≤ stop.toNat)
     (between : Between t.bytes c.toNat whole m.now.work out rest)
-    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size) :
+    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size) :
     Ended t.bytes old first whole stop.toNat a b rest.length (run t output stop m hc) := by
   have hn := t.sized
   generalize hbits : rest.length = bits

@@ -17,6 +17,8 @@ allowed, and anything this file does not recognise is refused:
   core, which would read 0.
 * **No recursion but the shared loop.** `LeanGz.Core.loop` counts its rounds, so no work
   that grows with the input escapes the count.
+* **No use of memory that is lent.** While another core works on part of a memory, its owner does
+  not touch it. So the two addresses act as one owner, as the model says.
 
 It starts from the exported functions, since nothing else is linked: the build links
 each core by itself and drops the rest.
@@ -66,12 +68,55 @@ def wordOperations : List Name :=
    ``UInt64.land, ``UInt64.lor, ``UInt64.xor, ``UInt64.shiftLeft, ``UInt64.shiftRight,
    ``UInt64.decEq, ``UInt64.decLt, ``UInt64.decLe]
 
+/-- A private definition of the memory's module. -/
+def lending (name : Name) : Name :=
+  mkPrivateNameCore `LeanGz.Core.Memory (``Core.Mem ++ name)
+
+/-- What lends a memory. -/
+def lend : Name := lending `lend
+
+/-- What gives a memory back. -/
+def backs : List Name := [lending `backInput, lending `backOutput]
+
 /-- The trusted loads and stores, and those that do nothing when they run. -/
 def primitives : List Name :=
   [``Core.Mem.noteInput, ``Core.Mem.noteOutput, ``Core.Mem.noteWork, ``Core.Mem.inputByte,
    ``Core.Mem.inputWord, ``Core.Mem.outputByte, ``Core.Mem.outputWord, ``Core.Mem.workWord,
    ``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork,
-   ``Core.Mem.tick, ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after]
+   ``Core.Mem.tick, ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after,
+   lend, lending `inputPart, lending `outputPart, lending `word] ++ backs
+
+/-- Whether a value is one of some arguments. -/
+def isAmong (x : VarId) (arguments : Array Arg) : Bool :=
+  arguments.any fun
+    | .var y => y == x
+    | .erased => false
+
+/-- What is wrong with how a body lends memory. From the point where a value is lent to where it
+is given back, only calls may come that do not name it, and nothing else may be lent. -/
+partial def lentIn (lent : Option VarId) : FnBody → List String
+  | .vdecl _ _ (.fap f arguments) b =>
+    match lent with
+    | none =>
+      if f == lend then
+        -- After the three sizes comes the memory.
+        match arguments[3]? with
+        | some (Arg.var m) => lentIn (some m) b
+        | _ => ["lends what this audit cannot name"]
+      else (if backs.contains f then ["gives back what was not lent"] else []) ++ lentIn none b
+    | some m =>
+      if backs.contains f && isAmong m arguments then lentIn none b
+      else if f == lend || backs.contains f || isAmong m arguments then
+        ["uses memory while it is lent"]
+      else lentIn lent b
+  | .vdecl _ _ (.lit _) b => lentIn lent b
+  | b => if lent.isSome then ["does more than call while memory is lent"] else
+    match b with
+    | .vdecl _ _ _ b => lentIn none b
+    | .jdecl _ _ v b => lentIn none v ++ lentIn none b
+    | .case _ _ _ alts => alts.toList.flatMap fun
+      | .ctor _ b | .default b => lentIn none b
+    | _ => []
 
 /-- The functions a compiled one calls that are neither of these. -/
 def calls (env : Environment) (f : Name) : List Name :=
@@ -100,7 +145,7 @@ def judge (env : Environment) (exported : List Name) : Nat × List String :=
     let shape := match findEnvDecl env f with
       | some (.fdecl (xs := xs) (body := b) ..) =>
         (if xs.isEmpty then ["is a constant, set only by Lean's initialiser"] else []) ++
-          refusedIn allowed b
+          refusedIn allowed b ++ lentIn none b
       | some (.extern ..) => ["is an unknown primitive"]
       | none => ["has no compiled form"]
     let again := (reach env (calls env f)).contains f &&
@@ -143,13 +188,25 @@ decreasing_by
   simp only [UInt64.toNat_div, UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod]
   omega
 
+/-- Loads a word of a memory in the middle of lending it. -/
+def plantedLent {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) : Core.Mem n c 2 :=
+  let m := m.noteWork 0 (by decide)
+  m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>
+    lent.setWork 0 (m.workWord 0 rfl) (by decide)
+
+/-- Lends a memory, and chooses before it is given back. -/
+def plantedChoice {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) (x : UInt64) : Core.Mem n c 2 :=
+  m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>
+    if x = 0 then lent else lent.setWork 0 x (by decide)
+
 -- The audit refuses each planted function for its own reason, so it can refuse.
 run_cmd do
   let env ← getEnv
   let planted := [(``plantedCell, "builds an object"), (``plantedShare, "reference count"),
     (``plantedPeek, "reads a field"),
     (``plantedReply, "reads a field"), (``plantedOutput, "unknown primitive"), (``plantedCount, "unknown primitive"),
-    (``plantedConstant, "is a constant"), (``plantedRecursion, "recurses")]
+    (``plantedConstant, "is a constant"), (``plantedRecursion, "recurses"),
+    (``plantedLent, "uses memory while it is lent"), (``plantedChoice, "does more than call")]
   for (f, why) in planted do
     unless (judge env [f]).2.any fun said => (said.splitOn why).length > 1 do
       throwError m!"the audit does not refuse {f}: {(judge env [f]).2}"

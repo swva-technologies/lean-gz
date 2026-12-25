@@ -594,10 +594,10 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
     (lasting : Lasting t.bytes m.now.work)
     (status : m.now.work 3104 = going) (hlast : m.now.work 3113 = last)
     (fewer : rest.length ≤ bits)
-    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size)
+    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size)
     (hwhole : whole = afterBlock c.toNat (last ≠ 0) (readBlock 2 c.toNat rest out)) :
     Opened t.bytes old first out whole last a b bits (headerDynamic t i buf count m) := by
-  have paid0 : m.rounds + 128 * rest.length + a ≤ b + 4 * out.size := by omega
+  have paid0 : m.rounds + 128 * rest.length + a ≤ b + 2 * out.size := by omega
   have failed : ∀ {why}, readCodes rest = .error why → whole = (out, .error why) := fun h => by
     rw [hwhole, readBlock, h]; rfl
   have counts := counts_ends hw

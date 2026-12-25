@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 """Runs the test program under QEMU: the cores against their specifications, on the target.
 
-It adds streams of real files with changes in them, which it also replays on the host.
+It adds streams and members of real files with changes in them, which it also replays on the host. There
+a real arm64 `Image.gz`, which `kernel.py` fetches, must unpack to what zlib and gzip make of it.
 
 It also prints how many instructions a core takes, beside the same algorithm in Rust. The
 Rust is built twice: as the target asks, which forbids unaligned loads, and with them allowed,
@@ -19,7 +20,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from inputs import write, write_real
+import kernel
+from inputs import real_kernel, write, write_real
 from rust_tools import ROOT, RUST, build, run
 
 UNALIGNED = "-C target-feature=-strict-align"
@@ -27,25 +29,33 @@ VIRT = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a76", "-m", "256M"]
 # With `-icount`, the counts of instructions are exact.
 OPTIONS = ["-smp", "1", "-icount", "shift=0", "-nodefaults", "-nographic",
            "-semihosting-config", "enable=on,target=native", "-kernel"]
-CHANGED = [f"inflate, changed files, {which}: " for which in ("compiled from Lean", "written in Rust")]
-ON_HOST = ["inflate, compiled from Lean: 24145 answers agree", "inflate, written in Rust: 24145 answers agree",
-           "CRC-32, compiled from Lean: 4992 answers agree", "CRC-32, written in Rust: 4992 answers agree",
-           *CHANGED, "exit 0"]
-WANTED = [*ON_HOST, "the same, each after an empty fixed one: ", "CRC-32 of no bytes"]
+WHICH = ("compiled from Lean", "written in Rust")
+SAME = [*(f"{core}, {which}: {count} answers agree" for core, count in
+          (("inflate", 24145), ("gzip", 22605), ("CRC-32", 4992)) for which in WHICH),
+        *(f"{core}, changed files, {which}: " for core in ("inflate", "gzip") for which in WHICH), "exit 0"]
+ON_HOST = [*SAME, f"a real file, at most {2**64 - 1} bytes a call: right", "a real file, at most 65536 bytes a call: right"]
+WANTED = [*SAME, "an arm64 kernel, Image.gz: ", "the same, each after an empty fixed one: ", "CRC-32 of no bytes"]
 
 
 def prepare(inputs):
-    """Writes what the test program reads: streams to measure, and vectors of changed files."""
-    write(f"{inputs}/inputs")
-    write_real(f"{inputs}/real")
+    """Writes what the test program reads: inputs to measure, vectors of changed files, and a kernel."""
+    here = pathlib.Path(inputs)
+    write(here / "inputs")
+    write_real(here / "inflate-real", here / "gzip-real")
+    (here / "Image").write_bytes(real_kernel()[2])
     run(["lake", "-d", "..", "build", "vectors"])
-    vectors = run([str(ROOT / ".lake/build/bin/vectors"), "mutated", f"{inputs}/real"])
-    pathlib.Path(inputs, "mutated").write_text(vectors)
+
+    def change(core):
+        vectors = run([str(ROOT / ".lake/build/bin/vectors"), "mutated", core, str(here / f"{core}-real")])
+        (here / f"{core}-changed").write_text(vectors)
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(change, ("inflate", "gzip")))
 
 
 def host(inputs):
     """What the test program prints on the host, for all but the measurements."""
-    done = subprocess.run(["cargo", "run", "--locked", "--quiet", "-p", "lean-gz-test", "--", f"{inputs}/mutated"],
+    files = [f"{inputs}/inflate-changed", f"{inputs}/gzip-changed", str(kernel.KEPT), f"{inputs}/Image"]
+    done = subprocess.run(["cargo", "run", "--locked", "--quiet", "--release", "-p", "lean-gz-test", "--", *files],
                           cwd=RUST, capture_output=True, text=True)
     return f"{done.stdout}{done.stderr}exit {done.returncode}\n"
 
@@ -75,7 +85,7 @@ def main():
             failed += bool(missing)
             print(f"FAILED  {name}: no {missing} in:\n{said}" if missing else f"ok      {name}")
             for line in said.splitlines():
-                if ("instructions" in line or "changed" in line) and not missing:
+                if ("instructions" in line or "changed" in line or "a real file" in line) and not missing:
                     print(f"        {line}")
     print(f"cores: {len(names) - failed} of {len(names)} runs passed")
     return 1 if failed else 0

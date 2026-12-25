@@ -17,12 +17,15 @@ variable {n c : UInt64} {α : Type}
 /-- What a word of status refuses, if it does. -/
 def refusalOf (status : UInt64) : Option Refusal :=
   if status = 2 then some .truncated
+  else if status = 3 then some .badHeader
   else if status = 4 then some .badBlockType
   else if status = 5 then some .badStoredLength
   else if status = 6 then some .badCodeLengths
   else if status = 7 then some .badSymbol
   else if status = 8 then some .distanceTooFar
   else if status = 9 then some .outputFull
+  else if status = 10 then some .wrongChecksum
+  else if status = 11 then some .wrongLength
   else none
 
 /-- The tables of the lengths and distances that symbols stand for are right. -/

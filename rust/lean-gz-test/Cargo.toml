@@ -13,6 +13,7 @@ publish.workspace = true
 raspberry-pi = []
 
 [dependencies]
+lean-gz = { path = "../lean-gz" }
 lean-gz-crc32 = { path = "../lean-gz-crc32" }
 lean-gz-inflate = { path = "../lean-gz-inflate" }
 

@@ -244,17 +244,17 @@ theorem finish_ends (t : Input n) (count i crc : UInt64) (m : Mem n c 1024)
     refine ⟨hr, fun start hf hc => ?_⟩
     rw [← hi, ← flip_eq, ← hv start hf hc]; rfl
 
-theorem update_ends (t : Input n) (crc : UInt32) (m : Mem n 0 1024) :
-    (∃ k, k ≤ n.toNat ∧ Reads m (update n crc.toUInt64 t m).mem k) ∧
-      (Filled m.now.work 256 → (update n crc.toUInt64 t m).value =
+theorem goOn_ends (t : Input n) (crc : UInt32) (m : Mem n 0 1024) :
+    (∃ k, k ≤ n.toNat ∧ Reads m (goOn crc.toUInt64 t m).mem k) ∧
+      (Filled m.now.work 256 → (goOn crc.toUInt64 t m).value =
         (~~~ t.bytes.foldl crcByte (~~~ crc)).toUInt64) := by
   have hs := split8 n
-  unfold update
+  unfold goOn
   refine loop_rule (fun left i crc' _ _ m' => i.toNat + 8 * left.toNat = 8 * (n >>> 3).toNat ∧
       (∃ k, 8 * k = i.toNat ∧ Reads m m' k) ∧
       (Filled m.now.work 256 → crc' = (after t (~~~ crc) i.toNat).toUInt64))
-    (fun r : Reply n 0 1024 => (∃ k, k ≤ n.toNat ∧ Reads m (Reply.after t r).mem k) ∧
-      (Filled m.now.work 256 → (Reply.after t r).value =
+    (fun r : Reply n 0 1024 => (∃ k, k ≤ n.toNat ∧ Reads m r.mem k) ∧
+      (Filled m.now.work 256 → r.value =
         (~~~ t.bytes.foldl crcByte (~~~ crc)).toUInt64)) ?_ ?_ _
     ⟨by simp, ⟨0, rfl, rfl, rfl, id⟩, fun _ => flip_eq crc⟩
   · rintro left i crc' _ _ m' h0 hfit ⟨hi, ⟨k, hk, r1, r2, r3⟩, hv⟩
@@ -279,6 +279,11 @@ theorem update_ends (t : Input n) (crc : UInt32) (m : Mem n 0 1024) :
     · exact f2.trans (by omega)
     · refine (fv (~~~ crc) (r1 ▸ hf) (hv hf)).trans ?_
       rw [after, List.take_of_length_le (by rw [t.sized]; omega)]
+
+theorem update_ends (t : Input n) (crc : UInt32) (m : Mem n 0 1024) :
+    (∃ k, k ≤ n.toNat ∧ Reads m (update n crc.toUInt64 t m).mem k) ∧
+      (Filled m.now.work 256 → (update n crc.toUInt64 t m).value =
+        (~~~ t.bytes.foldl crcByte (~~~ crc)).toUInt64) := goOn_ends t crc m
 
 end LeanGz.Core.Crc32
 

@@ -10,6 +10,13 @@ use crate::crc32::Checksum;
 #[derive(Clone, Copy)]
 pub(crate) struct Tables<'a>(&'a [u64; WORK_WORDS]);
 
+impl<'a> Tables<'a> {
+    /// Tables that are filled already.
+    pub(crate) fn prepared(work: &'a [u64; WORK_WORDS]) -> Self {
+        Self(work)
+    }
+}
+
 /// Eight steps of CRC-32, one for each bit.
 fn byte_step(mut x: u64) -> u64 {
     for _ in 0..8 {

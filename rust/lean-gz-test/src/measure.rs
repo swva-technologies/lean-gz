@@ -2,13 +2,17 @@
 //! Counts the instructions of decoding, beside the same algorithm written in Rust. The inputs come
 //! from a file that `scripts/inputs.py` writes. Before that it replays the vectors of another file.
 
+use core::ffi::CStr;
 use core::fmt::Write;
 use core::hint::black_box;
 
-use lean_gz_inflate::{Answer, WORK_WORDS};
+use lean_gz::{Answer, WORK_WORDS};
 
 use crate::bare_metal::{File, INPUT, OUTPUT, retired, stack_of, with_memory};
-use crate::{Calls, Decoder, Linked, Written, crc32, replay_mutated};
+use crate::{
+    Calls, Decoder, Gzip, Inflate, WrittenGzip, WrittenInflate, crc32, replay_changed_members,
+    replay_changed_streams,
+};
 
 /// The most stack that a call may take, its Rust face and the function around it included.
 const STACK: usize = 1024;
@@ -16,27 +20,40 @@ const STACK: usize = 1024;
 /// Replays changed files and measures every core. `None` if one answers wrongly or takes too much stack.
 pub(crate) fn measure(out: &mut impl Write) -> Option<()> {
     with_memory(|input, output| {
-        let mut file = File::open(c"mutated")?;
-        let text = input.get_mut(..file.length()?)?;
-        file.read(text)?;
-        if !replay_mutated(str::from_utf8(text).ok()?, out) {
+        if !replay_changed_streams(text_of(c"inflate-changed", input)?, out)
+            || !replay_changed_members(text_of(c"gzip-changed", input)?, out)
+        {
             return None;
         }
         let mut file = File::open(c"inputs")?;
         while let Some(case) = Case::next(&mut file, input) {
-            measure_one(&case, input, output, out)?;
+            if case.is_gzip {
+                measure_one::<Gzip, WrittenGzip>(&case, input, output, out)?;
+            } else {
+                measure_one::<Inflate, WrittenInflate>(&case, input, output, out)?;
+            }
         }
         crc32::measure::measure(input, out)
     })
+}
+
+/// Reads a file of vectors to the front of `input`.
+fn text_of<'a>(name: &CStr, input: &'a mut [u8; INPUT]) -> Option<&'a str> {
+    let mut file = File::open(name)?;
+    let text = input.get_mut(..file.length()?)?;
+    file.read(text)?;
+    str::from_utf8(text).ok()
 }
 
 /// One input to measure, as the file holds it.
 struct Case {
     /// Its name, with zeros after it.
     name: [u8; 64],
+    /// Whether it is a gzip member, and not a DEFLATE stream.
+    is_gzip: bool,
     /// The limit of a call.
     limit: u64,
-    /// How many bytes the stream has.
+    /// How many bytes it has.
     length: usize,
     /// How many bytes are in it.
     plain: usize,
@@ -45,7 +62,7 @@ struct Case {
 }
 
 impl Case {
-    /// Reads the next one, and its stream to the front of `input`. `None` at the end of the file.
+    /// Reads the next one, and its bytes to the front of `input`. `None` at the end of the file.
     fn next(file: &mut File, input: &mut [u8; INPUT]) -> Option<Self> {
         let mut name = [0; 64];
         file.read(&mut name)?;
@@ -54,6 +71,7 @@ impl Case {
             file.read(&mut bytes)?;
             Some(u64::from_le_bytes(bytes))
         };
+        let is_gzip = number()? != 0;
         let limit = number()?;
         let length = usize::try_from(number()?).ok()?;
         let plain = usize::try_from(number()?).ok()?;
@@ -61,6 +79,7 @@ impl Case {
         file.read(input.get_mut(..length)?)?;
         Some(Self {
             name,
+            is_gzip,
             limit,
             length,
             plain,
@@ -69,8 +88,8 @@ impl Case {
     }
 }
 
-/// Measures one case with each decoder.
-fn measure_one(
+/// Measures one case with the linked core and with the one written in Rust.
+fn measure_one<Linked: Decoder, Written: Decoder>(
     case: &Case,
     input: &[u8; INPUT],
     output: &mut [u8; OUTPUT],
@@ -113,7 +132,8 @@ pub(crate) fn count<T>(mut call: impl FnMut() -> T) -> Option<(T, u64, usize)> {
     let stack = stack_of(&mut || {
         let start = retired();
         let given = call();
-        spent = retired().wrapping_sub(start);
+        // Right for fewer than 2^32 instructions, since the counter has 32 bits.
+        spent = retired().wrapping_sub(start) & 0xffff_ffff;
         answer = Some(given);
     });
     // A count of 0 means that nothing was counted.
@@ -125,11 +145,11 @@ fn decoded<D: Decoder>(input: &[u8], output: &mut [u8], case: &Case) -> Option<(
     let mut work = [0; WORK_WORDS];
     output.fill(0);
     let (last, spent, stack) = count(|| {
-        let mut calls = D::Calls::new(black_box(input), output, &mut work);
+        let mut calls = D::Calls::new(black_box(input), output, &mut work)?;
         loop {
             let answer = calls.decode(black_box(case.limit));
             if !matches!(answer, Answer::More { .. }) {
-                break answer;
+                break Some(answer);
             }
         }
     })?;
@@ -139,5 +159,5 @@ fn decoded<D: Decoder>(input: &[u8], output: &mut [u8], case: &Case) -> Option<(
     };
     let mut tables = [0; lean_gz_crc32::WORK_WORDS];
     let checksum = lean_gz_crc32::Tables::prepare(&mut tables).update(0, output);
-    (last == whole && u64::from(checksum) == case.checksum).then_some((spent, stack))
+    (last == Some(whole) && u64::from(checksum) == case.checksum).then_some((spent, stack))
 }

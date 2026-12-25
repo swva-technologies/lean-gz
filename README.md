@@ -11,9 +11,9 @@ It decodes only: there is no compressor, no zlib or zip container and no file I/
 
 | Attribute | Value |
 |-----------|-------|
-| Version | `0.5.0` |
-| Status | step 5 of 7: CRC-32 and the DEFLATE decoder are there. **There is no gzip decoder yet** |
-| Proved | CRC-32 equals its bit-by-bit definition; the DEFLATE decoder answers what the specification says on every input, in one call or in many that each write a bounded number of bytes; both stay inside their memory, in bounded work; the specification gives back what a simple encoder made, in both formats |
+| Version | `0.6.0` |
+| Status | step 6 of 7: the decoder is whole. It unpacks a real arm64 `Image.gz`. The CI gate on its speed is still to come, and Odo does not use it yet |
+| Proved | CRC-32 equals its bit-by-bit definition; the DEFLATE decoder and the gzip decoder answer what the specification says on every input, in one call or in many that each write a bounded number of bytes; all three stay inside their memory, in bounded work; the specification gives back what a simple encoder made, in both formats |
 | Target | `aarch64-unknown-none-softfloat`, first on a Cortex-A76 |
 | Formats | RFC 1951 (DEFLATE), RFC 1952 (gzip), CRC-32 |
 | License | MIT |

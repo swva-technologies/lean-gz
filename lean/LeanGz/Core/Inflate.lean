@@ -550,14 +550,19 @@ theorem stop_le {limit o : UInt64} (h : o ≤ c) :
     rw [if_pos hl, toNat_add_of_le (z := c) (by omega)]; omega
   · rw [if_neg hl, toNat_add_of_le (z := c) (by omega)]; omega
 
-/-- One call. `first` is not 0 for the first call for an input. A later one goes on from
-what the work area holds. It checks that, so that no work area can lead it outside its memory. -/
-@[export lean_gz_inflate] def call (n c first limit : UInt64) (t : Input n) (out : Output c)
+/-- One call, for an exported one or for another core. `first` is not 0 for the first call for an
+input. A later one goes on from what the work area holds. It checks that, so that no work area can
+lead it outside its memory. -/
+@[noinline] def decode (first limit : UInt64) (t : @& Input n) (out : @& Output c)
     (m : Mem n c size) : Mem n c size :=
   let m := if first ≠ 0 then prepare t m else m
   m.withWork writtenAt (by decide) fun o m =>
-  if h : o ≤ c then
-    Mem.after t out (run t out (o + if limit < c - o then limit else c - o) m (stop_le h))
-  else Mem.after t out (answer m 2)
+  if h : o ≤ c then run t out (o + if limit < c - o then limit else c - o) m (stop_le h)
+  else answer m 2
+
+/-- One call. -/
+@[export lean_gz_inflate] def call (n c first limit : UInt64) (t : Input n) (out : Output c)
+    (m : Mem n c size) : Mem n c size :=
+  Mem.after t out (decode first limit t out m)
 
 end LeanGz.Core.Inflate

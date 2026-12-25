@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! Replays the vectors that `lean/Vectors.lean` prints for inflate: streams, corrupted ones, and the
-//! specification's answers. Guard bytes around both memories show a store outside them.
+//! Replays the vectors that `lean/Vectors.lean` prints for inflate and gzip: inputs, corrupted ones, and
+//! the specification's answers. Guard bytes around both memories show a store outside them.
 
 use core::fmt;
 use core::str::SplitAsciiWhitespace;
 
-use lean_gz_inflate::{Answer, Refusal, WORK_WORDS};
+use lean_gz::{Answer, Refusal, WORK_WORDS};
 
 use crate::{Calls, Decoder};
 
 /// The vectors that are built in, as words with white space between them.
-pub(crate) const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/inflate.vectors"));
+pub(crate) const INFLATE: &str = include_str!(concat!(env!("OUT_DIR"), "/inflate.vectors"));
+/// Those for gzip.
+pub(crate) const GZIP: &str = include_str!(concat!(env!("OUT_DIR"), "/gzip.vectors"));
 /// The fewest answers that must be compared.
 const FEWEST: usize = 20_000;
 /// The longest input or output, with its guards.
@@ -96,6 +98,9 @@ impl<'a> Words<'a> {
             },
             "2" => Answer::Refused(match self.word()? {
                 "truncated" => Refusal::Truncated,
+                "header" => Refusal::BadHeader,
+                "checksum" => Refusal::WrongChecksum,
+                "size" => Refusal::WrongLength,
                 "type" => Refusal::BadBlockType,
                 "length" => Refusal::BadStoredLength,
                 "codes" => Refusal::BadCodeLengths,
@@ -127,10 +132,13 @@ pub(crate) fn replay<D: Decoder>(vectors: &str) -> Result<usize, Failure> {
         let (output, high) = rest
             .split_at_mut_checked(capacity)
             .ok_or(Failure::Malformed)?;
-        let [work_low, words @ .., work_high] = &mut work;
+        let (work_low, rest) = work.split_at_mut(1);
+        let (words, work_high) = rest
+            .split_at_mut_checked(D::WORDS)
+            .ok_or(Failure::Malformed)?;
         let mut answer = None;
         {
-            let mut calls = D::Calls::new(input, output, words);
+            let mut calls = D::Calls::new(input, output, words).ok_or(Failure::Malformed)?;
             for _ in 0..vectors.number::<usize>()? {
                 let given = calls.decode(vectors.number()?);
                 if given != vectors.answer()? {
@@ -141,7 +149,10 @@ pub(crate) fn replay<D: Decoder>(vectors: &str) -> Result<usize, Failure> {
             }
         }
         let mut same = low.iter().chain(high.iter()).all(|byte| *byte == GUARD);
-        same &= *work_low == GUARD_WORD && *work_high == GUARD_WORD;
+        same &= work_low
+            .iter()
+            .chain(work_high.iter())
+            .all(|word| *word == GUARD_WORD);
         if let Some(Answer::Done { written, .. } | Answer::More { written }) = answer {
             let written = usize::try_from(written).map_err(|_| Failure::Malformed)?;
             let (held, free) = output.split_at_checked(written).ok_or(Failure::Malformed)?;

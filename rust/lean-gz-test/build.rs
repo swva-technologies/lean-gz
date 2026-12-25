@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("cargo::rerun-if-changed={}", input.display());
     }
     lake(&root, &["build", "vectors"])?;
-    for core in ["inflate", "crc32"] {
+    for core in ["inflate", "gzip", "crc32"] {
         let vectors = lake(&root, &["exe", "vectors", core])?;
         fs::write(out.join(format!("{core}.vectors")), vectors)?;
     }

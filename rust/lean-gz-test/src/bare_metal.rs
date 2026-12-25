@@ -125,7 +125,7 @@ pub(crate) fn stack_of(call: &mut dyn FnMut()) -> usize {
     size.saturating_sub(unused.count())
 }
 
-/// Instructions retired so far, from performance counter 0.
+/// Instructions retired so far, from performance counter 0. It has 32 bits, and then starts again at 0.
 pub(crate) fn retired() -> u64 {
     /// The architectural event "instruction architecturally executed".
     const INST_RETIRED: u64 = 8;

@@ -9,8 +9,10 @@ numbers in decimal.
 * `inflate`, for `src/replay.rs`: DEFLATE streams of every kind of block, and corrupted ones. A case is
   the input, the capacity, the bytes that come out, how many calls there are, and for each its
   limit and its answer.
-* `mutated`, with the name of a file: the same for the streams that it holds, one on each line, after
-  pseudorandom changes. `scripts/inputs.py` makes them of real files.
+* `gzip`, for `src/replay.rs` too: the same for gzip members with every optional field of the header,
+  and corrupted ones.
+* `mutated`, with `inflate` or `gzip` and the name of a file: the same for the streams or members that
+  it holds, one on each line, after pseudorandom changes. `scripts/inputs.py` makes them of real files.
 * `crc32`, for `src/crc32.rs`. A case is the input, how many pieces it comes in, and for each its
   length and the CRC-32 of all the bytes up to its end.
 -/
@@ -203,7 +205,9 @@ def printed : Answer → String
   | .refused .badCodeLengths => "2 codes"
   | .refused .badSymbol => "2 symbol"
   | .refused .distanceTooFar => "2 distance"
-  | .refused _ => "2 other"
+  | .refused .badHeader => "2 header"
+  | .refused .wrongChecksum => "2 checksum"
+  | .refused .wrongLength => "2 size"
 
 /-- The calls for an input: limits, and the answer to each, up to the last. -/
 def calls (r : Result) (style : Nat) : (fuel total : Nat) → StateM UInt64 (List String)
@@ -217,21 +221,69 @@ def calls (r : Result) (style : Nat) : (fuel total : Nat) → StateM UInt64 (Lis
     let line := s!"{limit} {printed answer}"
     if answer.isMore then return line :: (← calls r style fuel (total + limit)) else return [line]
 
-/-- One case for inflate. -/
-def one : StateM UInt64 String := do
+/-- One case for a decoder. -/
+def one (decode : Nat → List UInt8 → Result) (input : StateM UInt64 (List UInt8)) :
+    StateM UInt64 String := do
   let input ← input
-  let free := (inflate 4096 input).bytes.size
+  let free := (decode 4096 input).bytes.size
   let capacity ← match ← below 4 with
     | 0 => below (free + 1)
     | 1 => pure free
-    | _ => return ← finish input (free + (← below 20))
-  finish input capacity
+    | _ => return ← finish decode input (free + (← below 20))
+  finish decode input capacity
 where
   /-- The case, once its capacity is known. -/
-  finish (input : List UInt8) (capacity : Nat) : StateM UInt64 String := do
-    let r := inflate capacity input
+  finish (decode : Nat → List UInt8 → Result) (input : List UInt8) (capacity : Nat) :
+      StateM UInt64 String := do
+    let r := decode capacity input
     let calls ← calls r (← below 3) 100 0
     return s!"{hex input} {capacity} {hex r.bytes.toList} {calls.length} {" ".intercalate calls}"
+
+/-- A text of the header: some bytes that are not zero, and the zero that ends it. -/
+def headerText : StateM UInt64 (List UInt8) := do
+  let size ← pick [0, 1, ← below 20]
+  return (← bytes size).map (fun b => if b = 0 then 1 else b) ++ [0]
+
+/-- The header of a gzip member, with some of its optional fields. Its time, its other remarks and the
+flag for text are pseudorandom, since they mean nothing here. -/
+def gzipHeader : StateM UInt64 (List UInt8) := do
+  let flags ← below 32
+  let mut header := [0x1f, 0x8b, 8, flags.toUInt8] ++ (← bytes 6)
+  if flags.testBit 2 then
+    let size ← pick [0, 1, ← below 20, ← below 400]
+    header := header ++ numberBytes 2 size ++ (← bytes size)
+  if flags.testBit 3 then header := header ++ (← headerText)
+  if flags.testBit 4 then header := header ++ (← headerText)
+  if flags.testBit 1 then header := header ++ numberBytes 2 (crc32 header).toNat
+  return header
+where
+  /-- The lowest bytes of a number, lowest first. -/
+  numberBytes (count value : Nat) : List UInt8 :=
+    (List.range count).map fun i => UInt8.ofNat (value / 256 ^ i)
+
+/-- A gzip member: whole, with bytes after it, or with one thing wrong in some part of it. -/
+def member : StateM UInt64 (List UInt8) := do
+  let header ← gzipHeader
+  let body ← stream
+  let plain := inflate 4096 body
+  let body := match plain.ending with
+    | .ok used => body.take used
+    | .error _ => body
+  let numbers := gzipHeader.numberBytes 4 (crc32 plain.bytes.toList).toNat ++
+    gzipHeader.numberBytes 4 plain.bytes.size
+  let flip := fun (l : List UInt8) (at_ : Nat) => do
+    return l.set at_ ((l.getD at_ 0) ^^^ (1 <<< UInt8.ofNat (← below 8)))
+  let whole := header ++ body ++ numbers
+  match ← below 14 with
+  | 0 => flip whole (← below 4)
+  | 1 | 2 => flip whole (← below header.length)
+  | 3 => return header ++ body ++ (← flip numbers (← below 4))
+  | 4 => return header ++ body ++ (← flip numbers (4 + (← below 4)))
+  | 5 => return whole.take (← below header.length)
+  | 6 => return whole.take (whole.length - 1 - (← below 10))
+  | 7 => return whole.take (← below whole.length)
+  | 8 => flip whole (← below whole.length)
+  | _ => return whole ++ (← bytes (← pick [0, 0, 1, ← below 20]))
 
 /-- An input with one thing wrong: a bit, a byte, bytes that are missing or come twice, or its end. -/
 def mutation (input : List UInt8) : StateM UInt64 (List UInt8) := do
@@ -248,12 +300,13 @@ def mutation (input : List UInt8) : StateM UInt64 (List UInt8) := do
     let at_ := at_ % 80
     return input.set at_ ((input.getD at_ 0) ^^^ (1 <<< UInt8.ofNat (← below 8)))
 
-/-- One case for inflate from a stream of a real file: as it is, or with up to three things wrong. -/
-def mutated (streams : Array (List UInt8)) : StateM UInt64 String := do
+/-- One case for a decoder from a stream of a real file: as it is, or with up to three things wrong. -/
+def mutated (decode : Nat → List UInt8 → Result) (streams : Array (List UInt8)) :
+    StateM UInt64 String := do
   let mut input := streams.getD (← below streams.size) []
   for _ in List.range (← below 4) do
     input ← mutation input
-  one.finish input ((inflate 8000 input).bytes.size - (← pick [0, 0, 0, 0, 0, 1, ← below 300]))
+  one.finish decode input ((decode 8000 input).bytes.size - (← pick [0, 0, 0, 0, 0, 1, ← below 300]))
 
 /-- The bytes that hexadecimal digits name. -/
 def unhex : List Char → List UInt8
@@ -282,10 +335,15 @@ def printAll (count : Nat) (one : StateM UInt64 String) : IO Unit := do
 
 /-- Prints the cases for the core that is named. -/
 def main : List String → IO UInt32
-  | ["inflate"] => do printAll 3000 one; return 0
-  | ["mutated", name] => do
+  | ["inflate"] => do printAll 3000 (one inflate input); return 0
+  | ["gzip"] => do printAll 3000 (one gunzip member); return 0
+  | ["mutated", core, name] => do
+    let decode ← match core with
+      | "inflate" => pure inflate
+      | "gzip" => pure gunzip
+      | _ => IO.eprintln "changed files are for inflate or gzip"; return 1
     let streams := (← IO.FS.lines name).map fun line => unhex line.toList
-    printAll 2000 (mutated streams)
+    printAll 2000 (mutated decode streams)
     return 0
   | ["crc32"] => do printAll 2000 checksums; return 0
-  | _ => do IO.eprintln "name a core: inflate or crc32, or mutated and a file"; return 1
+  | _ => do IO.eprintln "name a core: inflate, gzip or crc32, or mutated, a core and a file"; return 1

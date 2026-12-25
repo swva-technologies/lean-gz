@@ -34,7 +34,7 @@ structure Middle (input : List UInt8) (old : Nat → UInt8) (first : Nat) (d : D
   /-- No bit comes back. -/
   fewer : rest.length ≤ bits
   /-- The work so far is paid for. -/
-  paid : m.rounds + 128 * rest.length + a ≤ b + 4 * out.size + slack
+  paid : m.rounds + 128 * rest.length + a ≤ b + 2 * out.size + slack
 
 theorem Middle.step {slack slack' k : Nat} {o : UInt64} {m m' : Mem n c size} {out : Array UInt8}
     {rest : Bits} {s : Nat → Prop}
@@ -70,7 +70,7 @@ theorem Middle.more {slack : Nat} {o i buf count left distance : UInt64} {m : Me
     {out : Array UInt8} {rest : Bits} {least : Nat}
     (holds : Holds old first m out) (written : o.toNat = out.size) (full : out.size = stop.toNat)
     (same : ∀ j, ¬ Scratch j → m.now.work j = words j) (fewer : rest.length ≤ bits)
-    (paid : m.rounds + 128 * rest.length + a ≤ b + 4 * out.size + slack) (hs : slack ≤ 32)
+    (paid : m.rounds + 128 * rest.length + a ≤ b + 2 * out.size + slack) (hs : slack ≤ 32)
     (hb : Buffer input i buf count rest) (tables : HasTables words codes)
     (hd : left.toNat = 0 ∨ 1 ≤ distance.toNat ∧ distance.toNat ≤ out.size)
     (hc : out.size + left.toNat ≤ c.toNat)
@@ -384,7 +384,7 @@ theorem goOnCompressed_ends (t : Input n) (output : Output c) (m : Mem n c size)
     (hold : Holds old first m out) (room : out.size ≤ stop.toNat) (status : m.now.work 3104 = going)
     (hat : At t.bytes c.toNat m.now.work out rest d) (mode : m.now.work 3110 = 1)
     (hbase : Bases m.now.work) (htail : Tail m.now.work t.bytes)
-    (paid : m.rounds + 128 * rest.length + a ≤ b + 4 * out.size) :
+    (paid : m.rounds + 128 * rest.length + a ≤ b + 2 * out.size) :
     Left t.bytes old first d stop.toNat a b rest.length 1 m.now.work
       (goOnCompressed t output stop m hc) := by
   obtain ⟨i, buf, count, o, mode', left, distance, hk, ho, hb, hpart⟩ := hat

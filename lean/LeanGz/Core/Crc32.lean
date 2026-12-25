@@ -94,12 +94,11 @@ theorem lowest (x : UInt64) : (x &&& 255).toNat = x.toNat % 256 := by
     .again (i + 1) (low s ^^^ (crc >>> 8)) 0 0 m (Fit.next (size := 1) h0 h))
   fun _ crc _ _ m _ => m.reply (crc ^^^ 0xffffffff)
 
-/-- Goes on from the CRC-32 of some bytes to that of those and the input after them. The tables
-must be filled. -/
-@[export lean_gz_crc32_update] def update (n crc : UInt64) (t : Input n) (m : Mem n 0 1024) :
-    Reply n 0 1024 :=
+/-- Goes on from the CRC-32 of some bytes to that of those and the input after them, for an exported
+call or for another core. The tables must be filled. -/
+@[noinline] def goOn (crc : UInt64) (t : @& Input n) (m : Mem n 0 1024) : Reply n 0 1024 :=
   have hs := split8 n
-  Reply.after t <| loop (Fit n 8) (n >>> 3) 0 (crc ^^^ 0xffffffff) 0 0 m
+  loop (Fit n 8) (n >>> 3) 0 (crc ^^^ 0xffffffff) 0 0 m
     (by simp only [Fit, UInt64.reduceToNat]; omega) (fun left i crc _ _ m h0 h =>
       have e := toNat_pred h0
       m.withWord t i (by simp only [Fit] at h; omega) fun v m =>
@@ -118,5 +117,10 @@ must be filled. -/
       have hi : i.toNat ≤ n.toNat := Nat.le_trans (Nat.le_add_right _ _) h
       simp only [Fit]
       rw [UInt64.toNat_sub_of_le n i hi]; omega)
+
+/-- The same as an exported call. -/
+@[export lean_gz_crc32_update] def update (n crc : UInt64) (t : Input n) (m : Mem n 0 1024) :
+    Reply n 0 1024 :=
+  Reply.after t (goOn crc t m)
 
 end LeanGz.Core.Crc32
