@@ -64,31 +64,43 @@ impl Decoder for Written {
 }
 
 /// Replays with one decoder, and says how that went.
-fn replayed<D: Decoder>(out: &mut impl core::fmt::Write) -> bool {
-    match replay::replay::<D>() {
+fn replayed<D: Decoder>(vectors: &str, what: &str, out: &mut impl core::fmt::Write) -> bool {
+    match replay::replay::<D>(vectors) {
         Ok(calls) => writeln!(
             out,
-            "inflate, {}: {calls} answers agree with the specification",
+            "{what}, {}: {calls} answers agree with the specification",
             D::NAME
         )
         .is_ok(),
         Err(why) => {
             // The result is false whether or not this can be printed.
-            let _ = writeln!(out, "inflate, {}: {why}", D::NAME);
+            let _ = writeln!(out, "{what}, {}: {why}", D::NAME);
             false
         }
     }
 }
 
-/// Replays with everything there is.
+/// Replays the vectors that are built in.
 fn replay_all(out: &mut impl core::fmt::Write) -> bool {
-    replayed::<Linked>(out) & replayed::<Written>(out) & crc32::replay_all(out)
+    replayed::<Linked>(replay::VECTORS, "inflate", out)
+        & replayed::<Written>(replay::VECTORS, "inflate", out)
+        & crc32::replay_all(out)
+}
+
+/// Replays streams of real files with changes in them, from the text of a file.
+fn replay_mutated(vectors: &str, out: &mut impl core::fmt::Write) -> bool {
+    replayed::<Linked>(vectors, "inflate, changed files", out)
+        & replayed::<Written>(vectors, "inflate, changed files", out)
 }
 
 #[cfg(not(target_os = "none"))]
 fn main() -> std::process::ExitCode {
     let mut said = String::new();
-    let good = replay_all(&mut said);
+    let mut good = replay_all(&mut said);
+    // Beside that, `scripts/test_cores.py` names a file of vectors.
+    for name in std::env::args_os().skip(1) {
+        good &= std::fs::read_to_string(name).is_ok_and(|text| replay_mutated(&text, &mut said));
+    }
     print!("{said}");
     std::process::ExitCode::from(u8::from(!good))
 }

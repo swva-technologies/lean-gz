@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Replays the vectors that `Vectors.lean` prints for inflate: streams, corrupted ones, and the
+//! Replays the vectors that `lean/Vectors.lean` prints for inflate: streams, corrupted ones, and the
 //! specification's answers. Guard bytes around both memories show a store outside them.
 
 use core::fmt;
@@ -9,10 +9,10 @@ use lean_gz_inflate::{Answer, Refusal, WORK_WORDS};
 
 use crate::{Calls, Decoder};
 
-/// The vectors, as words with white space between them.
-const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/inflate.vectors"));
+/// The vectors that are built in, as words with white space between them.
+pub(crate) const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/inflate.vectors"));
 /// The fewest answers that must be compared.
-const FEWEST: usize = 7000;
+const FEWEST: usize = 20_000;
 /// The longest input or output, with its guards.
 pub(crate) const BYTES: usize = 8192;
 /// What guard bytes and unwritten bytes hold.
@@ -45,11 +45,11 @@ impl fmt::Display for Failure {
 }
 
 /// The words that are left.
-pub(crate) struct Words(SplitAsciiWhitespace<'static>);
+pub(crate) struct Words<'a>(SplitAsciiWhitespace<'a>);
 
-impl Words {
+impl<'a> Words<'a> {
     /// All the words of some vectors.
-    pub(crate) fn new(vectors: &'static str) -> Self {
+    pub(crate) fn new(vectors: &'a str) -> Self {
         Self(vectors.split_ascii_whitespace())
     }
 
@@ -59,7 +59,7 @@ impl Words {
     }
 
     /// The next word.
-    fn word(&mut self) -> Result<&'static str, Failure> {
+    fn word(&mut self) -> Result<&'a str, Failure> {
         self.0.next().ok_or(Failure::Malformed)
     }
 
@@ -70,7 +70,7 @@ impl Words {
     }
 
     /// The next bytes, written to the front of `to`.
-    pub(crate) fn bytes<'a>(&mut self, to: &'a mut [u8]) -> Result<&'a [u8], Failure> {
+    pub(crate) fn bytes<'b>(&mut self, to: &'b mut [u8]) -> Result<&'b [u8], Failure> {
         let text = self.word()?;
         let digits = if text == "-" { "" } else { text };
         let (pairs, []) = digits.as_bytes().as_chunks::<2>() else {
@@ -110,8 +110,8 @@ impl Words {
 }
 
 /// Compares a decoder's answers with the specification's. Returns how many agreed.
-pub(crate) fn replay<D: Decoder>() -> Result<usize, Failure> {
-    let mut vectors = Words::new(VECTORS);
+pub(crate) fn replay<D: Decoder>(vectors: &str) -> Result<usize, Failure> {
+    let mut vectors = Words::new(vectors);
     let mut agreed: usize = 0;
     let (mut source, mut expected, mut region) = ([0; BYTES], [0; BYTES], [GUARD; BYTES]);
     for case in 0..vectors.number::<usize>()? {

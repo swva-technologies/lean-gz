@@ -24,6 +24,9 @@ so. Numbers are never reused.
 | D15 | A call whose answer is one word gives it back as a word, typed as a `Reply` that no core can read | Default |
 | D16 | The finished decoder takes at most 1.25 times the instructions of the direct Rust version on a real arm64 kernel. Step 7 makes it a CI gate | Maintainer, 24 December 2026, after the pilot |
 | D17 | Code tables look up 11 bits for literals and 8 for distances. Longer words are found from the order of the words, without second tables | Default, measured |
+| D18 | Inflate keeps its whole state in the work area between rounds of its outer loop, and builds the tables of the fixed codes only when a dynamic block has overwritten them | Default |
+| D19 | A load of the output takes a proof that it is inside the region. That those bytes were written is proved of the whole core, not carried by the load | Default |
+| D20 | No copy writes past the bytes that it is asked for, and a call may take 1,024 bytes of stack in the test | Default, measured |
 
 ## D7: How bounds and work are stated
 
@@ -96,9 +99,6 @@ carries, and returning a pair would allocate. So it returns a `Reply`. In the mo
 word and the memory, and in C it is the word alone, in a pointer's type. A core that read a field
 of one would read memory at that number, and the audit of the compiled form refuses that.
 
-The calls of the code tables give back one too. They also change the work area in place, and the
-model's `Reply` holds that memory, so the theorems speak of it.
-
 The shared loop now goes on into a function when its rounds run out, so that a loop can hand its
 words to what follows. The pilot's instruction counts did not change.
 
@@ -124,3 +124,34 @@ needed for it.
 
 A build fills the table for one length after another, and doubles it in between by copying. So its
 rounds have a bound that does not depend on the code.
+
+## D18: How a call stops and goes on
+
+The outer loop has two steps: finish what is left of a block, then read the next header. What is left
+is in the work area: the place in the input, the bit buffer, the kind of block, and the rest of a match
+or of a stored block. A call that goes on starts like any other round, so there is no second
+way into the decoder, and one theorem covers both.
+
+A match that crosses the limit is copied as far as the limit goes. The rest is kept.
+
+A later call checks the few numbers that its stores depend on. So a work area that somebody changed
+between two calls can give a wrong answer, but no store outside the memory.
+
+The last eight bytes of the input are kept as a word from the start. Near the end of the input the
+buffer is filled from that word, without a loop over single bytes.
+
+## D19: Loads of the output
+
+`in_bounds` promises that a load of the output reads only bytes that these calls wrote. A proof of that at
+each load would need the whole list of stores there, and would make the core's code carry the
+invariant. So the load itself takes a proof that it is inside the region, as each other load
+does. `Backed`, in `Refinement/Memory.lean`, then says of the recorded list that every loaded byte
+was stored before, and the proof of each copy keeps it.
+
+## D20: Copies end where they should
+
+Many decoders copy a match in fixed pieces and write past its end, because the next bytes will be written
+anyway. Promise 3 says that bytes past the answer's length stay as they were, so a core that did it would
+have to know that there is room, and still break the promise at a call's limit. This one copies eight
+bytes at a time and ends with a piece that overlaps the one before. It meets the budget that way, so
+we did not measure the other.

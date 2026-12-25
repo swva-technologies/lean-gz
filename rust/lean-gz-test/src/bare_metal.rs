@@ -194,6 +194,13 @@ impl File {
         (handle != u64::MAX).then_some(Self(handle))
     }
 
+    /// How many bytes the file has.
+    pub(crate) fn length(&self) -> Option<usize> {
+        /// `SYS_FLEN`: the file.
+        const LENGTH: u64 = 0xc;
+        usize::try_from(semihost(LENGTH, &raw const self.0)).ok()
+    }
+
     /// Fills `to` with the next bytes. `None` if there are not so many.
     pub(crate) fn read(&mut self, to: &mut [u8]) -> Option<()> {
         /// `SYS_READ`: the file, where to, and how many bytes. It says how many it did not read.

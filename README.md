@@ -11,9 +11,9 @@ It decodes only: there is no compressor, no zlib or zip container and no file I/
 
 | Attribute | Value |
 |-----------|-------|
-| Version | `0.4.0` |
-| Status | step 4 of 7: CRC-32 and the code tables are there, and a pilot decodes streams of stored blocks. **There is no decoder for compressed data yet** |
-| Proved | CRC-32 equals its bit-by-bit definition; the code tables refuse the lengths that the specification refuses, and read every symbol as it does; the pilot does what its specification says; all three stay inside their memory, in bounded work; the specification gives back what a simple encoder made, in both formats |
+| Version | `0.5.0` |
+| Status | step 5 of 7: CRC-32 and the DEFLATE decoder are there. **There is no gzip decoder yet** |
+| Proved | CRC-32 equals its bit-by-bit definition; the DEFLATE decoder answers what the specification says on every input, in one call or in many that each write a bounded number of bytes; both stay inside their memory, in bounded work; the specification gives back what a simple encoder made, in both formats |
 | Target | `aarch64-unknown-none-softfloat`, first on a Cortex-A76 |
 | Formats | RFC 1951 (DEFLATE), RFC 1952 (gzip), CRC-32 |
 | License | MIT |

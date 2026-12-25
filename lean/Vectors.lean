@@ -9,6 +9,8 @@ numbers in decimal.
 * `inflate`, for `src/replay.rs`: DEFLATE streams of every kind of block, and corrupted ones. A case is
   the input, the capacity, the bytes that come out, how many calls there are, and for each its
   limit and its answer.
+* `mutated`, with the name of a file: the same for the streams that it holds, one on each line, after
+  pseudorandom changes. `scripts/inputs.py` makes them of real files.
 * `crc32`, for `src/crc32.rs`. A case is the input, how many pieces it comes in, and for each its
   length and the CRC-32 of all the bytes up to its end.
 -/
@@ -231,6 +233,35 @@ where
     let calls ← calls r (← below 3) 100 0
     return s!"{hex input} {capacity} {hex r.bytes.toList} {calls.length} {" ".intercalate calls}"
 
+/-- An input with one thing wrong: a bit, a byte, bytes that are missing or come twice, or its end. -/
+def mutation (input : List UInt8) : StateM UInt64 (List UInt8) := do
+  let at_ ← below (input.length + 1)
+  let size ← pick [1, 1, 2, 4, ← below 64]
+  match ← below 8 with
+  | 0 | 1 | 2 => return input.set at_ ((input.getD at_ 0) ^^^ (1 <<< UInt8.ofNat (← below 8)))
+  | 3 => return input.set at_ (← below 256).toUInt8
+  | 4 => return input.take at_ ++ input.drop (at_ + size)
+  | 5 => return input.take (at_ + size) ++ input.drop at_
+  | 6 => return input.take at_
+  | _ =>
+    -- In the first bytes, where the code lengths are.
+    let at_ := at_ % 80
+    return input.set at_ ((input.getD at_ 0) ^^^ (1 <<< UInt8.ofNat (← below 8)))
+
+/-- One case for inflate from a stream of a real file: as it is, or with up to three things wrong. -/
+def mutated (streams : Array (List UInt8)) : StateM UInt64 String := do
+  let mut input := streams.getD (← below streams.size) []
+  for _ in List.range (← below 4) do
+    input ← mutation input
+  one.finish input ((inflate 8000 input).bytes.size - (← pick [0, 0, 0, 0, 0, 1, ← below 300]))
+
+/-- The bytes that hexadecimal digits name. -/
+def unhex : List Char → List UInt8
+  | a :: b :: rest =>
+    let digit c := ("0123456789abcdef".toList.idxOf? c).getD 0
+    UInt8.ofNat (16 * digit a + digit b) :: unhex rest
+  | _ => []
+
 /-- One input for CRC-32, in pieces. -/
 def checksums : StateM UInt64 String := do
   let sizes ← (List.range (1 + (← below 4))).mapM fun _ => do
@@ -252,5 +283,9 @@ def printAll (count : Nat) (one : StateM UInt64 String) : IO Unit := do
 /-- Prints the cases for the core that is named. -/
 def main : List String → IO UInt32
   | ["inflate"] => do printAll 3000 one; return 0
+  | ["mutated", name] => do
+    let streams := (← IO.FS.lines name).map fun line => unhex line.toList
+    printAll 2000 (mutated streams)
+    return 0
   | ["crc32"] => do printAll 2000 checksums; return 0
-  | _ => do IO.eprintln "name a core: inflate or crc32"; return 1
+  | _ => do IO.eprintln "name a core: inflate or crc32, or mutated and a file"; return 1

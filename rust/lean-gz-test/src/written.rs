@@ -120,7 +120,11 @@ impl Bits {
 /// The eight bytes from `at`, if they are there.
 #[inline(always)]
 fn word_at(bytes: &[u8], at: usize) -> Option<u64> {
-    bytes.get(at..)?.first_chunk().copied().map(u64::from_le_bytes)
+    bytes
+        .get(at..)?
+        .first_chunk()
+        .copied()
+        .map(u64::from_le_bytes)
 }
 
 /// Stores the eight bytes of a word.
@@ -604,7 +608,7 @@ fn dynamic(bits: &mut Bits, input: &[u8], work: &mut [u64; WORK_WORDS]) -> Resul
             17 => (3, 3),
             _ => (7, 11),
         };
-        let times = (bits.take::<false>(width)? as usize).wrapping_add(least);
+        let times = ((bits.take::<false>(width)? & 0x7f) as usize).wrapping_add(least);
         let length = if symbol == 16 {
             *lengths
                 .get(done.wrapping_sub(1))

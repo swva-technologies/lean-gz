@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Counts the instructions of decoding, beside the same algorithm written in Rust. The inputs come
-//! from a file that `scripts/inputs.py` writes.
+//! from a file that `scripts/inputs.py` writes. Before that it replays the vectors of another file.
 
 use core::fmt::Write;
 use core::hint::black_box;
@@ -8,14 +8,20 @@ use core::hint::black_box;
 use lean_gz_inflate::{Answer, WORK_WORDS};
 
 use crate::bare_metal::{File, INPUT, OUTPUT, retired, stack_of, with_memory};
-use crate::{Calls, Decoder, Linked, Written, crc32};
+use crate::{Calls, Decoder, Linked, Written, crc32, replay_mutated};
 
 /// The most stack that a call may take, its Rust face and the function around it included.
 const STACK: usize = 1024;
 
-/// Measures every core. `None` if one answers wrongly or takes too much stack.
+/// Replays changed files and measures every core. `None` if one answers wrongly or takes too much stack.
 pub(crate) fn measure(out: &mut impl Write) -> Option<()> {
     with_memory(|input, output| {
+        let mut file = File::open(c"mutated")?;
+        let text = input.get_mut(..file.length()?)?;
+        file.read(text)?;
+        if !replay_mutated(str::from_utf8(text).ok()?, out) {
+            return None;
+        }
         let mut file = File::open(c"inputs")?;
         while let Some(case) = Case::next(&mut file, input) {
             measure_one(&case, input, output, out)?;

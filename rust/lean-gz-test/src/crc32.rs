@@ -39,7 +39,7 @@ impl<'a> Checksum<'a> for Tables<'a> {
 /// many agreed.
 fn replay<'a, C: Checksum<'a>>(
     work: &'a mut [u64; WORK_WORDS],
-    vectors: &'static str,
+    vectors: &str,
 ) -> Result<usize, Failure> {
     // What the work area held before must not matter.
     work.fill(GUARD_WORD);

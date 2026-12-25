@@ -23,9 +23,8 @@ COMPILED = ["lake", "build", "LeanGzAudit.Compiled"]
 UNSAFE = [sys.executable, "scripts/check_unsafe.py"]
 CORES = [sys.executable, "scripts/test_cores.py"]
 CARGO = ["cargo", "--config", "term.quiet=true"]
-FACE = [*CARGO, "build", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-stored"]
+FACE = [*CARGO, "build", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-inflate"]
 FACE_CRC32 = [*FACE[:-1], "lean-gz-crc32"]
-FACE_CODES = [*FACE[:-1], "lean-gz-codes"]
 REPLAY = [*CARGO, "run", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-test"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
 PROMISES = "lean/LeanGz/Promises.lean"
@@ -34,14 +33,14 @@ CONSISTENT = "lean/LeanGzAudit/Consistent.lean"
 INFLATE = "lean/LeanGz/Spec/Inflate.lean"
 GZIP = "lean/LeanGz/Spec/Gzip.lean"
 MEMORY = "lean/LeanGz/Core/Memory.lean"
-STORED = "lean/LeanGz/Core/Stored.lean"
+CORE = "lean/LeanGz/Core/Inflate.lean"
+COPY = "lean/LeanGz/Core/Copy.lean"
 CRC32 = "lean/LeanGz/Core/Crc32.lean"
 CODES = "lean/LeanGz/Core/Codes.lean"
-FACE_CALLS = "rust/lean-gz-stored/build.rs"
-FACE_CODE = "rust/lean-gz-stored/src/lib.rs"
+FACE_CODE = "rust/lean-gz-inflate/src/lib.rs"
+CRC32_CALLS = "rust/lean-gz-crc32/build.rs"
 CRC32_CODE = "rust/lean-gz-crc32/src/lib.rs"
-CODES_CODE = "rust/lean-gz-codes/src/lib.rs"
-VECTORS = "rust/lean-gz-test/Vectors.lean"
+VECTORS = "lean/Vectors.lean"
 PLANTED = "lean/LeanGz/Spec/Planted.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
 DOC = "/-- Planted. -/\n"
@@ -68,11 +67,11 @@ def plant_spec(text, imported=True):
 
 
 def plant_core(text, signature="uint64_t(uint64_t)"):
-    """Adds an exported function to a core, and to the calls its Rust face links."""
+    """Adds an exported function to the smallest core, and to the calls its Rust face links."""
     def change(tree):
-        append(STORED, "namespace LeanGz.Core\n" + text + "end LeanGz.Core\n")(tree)
+        append(CRC32, "namespace LeanGz.Core\n" + text + "end LeanGz.Core\n")(tree)
         call = f'("lean_gz_planted", "(x: u64) -> u64", "{signature}"),'
-        replace(FACE_CALLS, "calls: &[", "calls: &[" + call)(tree)
+        replace(CRC32_CALLS, "calls: &[", "calls: &[" + call)(tree)
     return change
 
 
@@ -100,12 +99,12 @@ CASES = [
      DEPENDENCIES, "Lean package planted"),
     ("a required package", append("lakefile.toml", '[[require]]\nname = "planted"\n'),
      DEPENDENCIES, "requires planted"),
-    ("a crate from outside", plant_crate("lean-gz-stored", "../planted", "planted", "[workspace]\n"),
+    ("a crate from outside", plant_crate("lean-gz-inflate", "../planted", "planted", "[workspace]\n"),
      DEPENDENCIES, "crate planted comes from outside"),
     ("a crate used where it may not be",
-     lambda tree: (replace("rust/Cargo.toml", '"lean-gz-stored", ', '"lean-gz-other", "lean-gz-stored", ')(tree),
-                   plant_crate("lean-gz-stored", "lean-gz-other", "lean-gz-other", "")(tree)),
-     DEPENDENCIES, "crate lean-gz-stored may not use lean-gz-other"),
+     lambda tree: (replace("rust/Cargo.toml", '"lean-gz-inflate", ', '"lean-gz-inflate", "lean-gz-other", ')(tree),
+                   plant_crate("lean-gz-inflate", "lean-gz-other", "lean-gz-other", "")(tree)),
+     DEPENDENCIES, "crate lean-gz-inflate may not use lean-gz-other"),
     ("an axiom", append(KEPT, DOC + "axiom planted : False\n"), LEAN, "is an axiom declaration"),
     ("an axiom under the consistency proofs", append(CONSISTENT, DOC + "axiom planted : False\n"),
      LEAN, "is an axiom declaration"),
@@ -131,21 +130,22 @@ CASES = [
     ("incomplete codes let through", replace(INFLATE, "Complete literals ∧", "used literals ≤ 2 ^ longestWord ∧"),
      COMPARE, "UNEXPLAINED"),
     ("a core that recurses by itself",
-     append(STORED, EXPORT + "def planted (x : UInt64) : UInt64 :=\n"
+     append(CRC32, EXPORT + "def planted (x : UInt64) : UInt64 :=\n"
             "  if h : x = 0 then 0 else planted (x / 2) + 1\ntermination_by x.toNat\ndecreasing_by\n"
             "  have : x.toNat ≠ 0 := fun e => h (UInt64.toNat_inj.mp e)\n"
             "  simp only [UInt64.toNat_div, UInt64.toNat_ofNat, Nat.reducePow, Nat.reduceMod]\n  omega\n"),
      COMPILED, "recurses, but not by the shared loop"),
     ("a core that allocates",
      plant_core(EXPORT + "def planted (x : UInt64) : List UInt64 := [x]\n", "lean_object *(uint64_t)"),
-     FACE, "does not stand alone"),
+     FACE_CRC32, "does not stand alone"),
     ("a core with a constant",
      plant_core(DOC + "def table : UInt64 := (List.range 9).foldl (fun a b => a * 3 + b.toUInt64) 1\n" +
                 EXPORT + "def planted (x : UInt64) : UInt64 := x + table\n"),
-     FACE, "writable data"),
+     FACE_CRC32, "writable data"),
     ("a call of another type",
-     replace(FACE_CALLS, "*(uint64_t, uint64_t", "*(uint64_t, uint32_t"), FACE, "lean_gz_stored is not"),
-    ("a copy that goes too far", replace(STORED, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
+     replace(CRC32_CALLS, "*(uint64_t, uint64_t", "*(uint64_t, uint32_t"), FACE_CRC32,
+     "lean_gz_crc32_update is not"),
+    ("a copy that goes too far", replace(COPY, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
      FACE, "omega could not"),
     ("a core with a wrong polynomial", replace(CRC32, "0xedb88320", "0xedb88321"),
      FACE_CRC32, "Refinement/Crc32.lean"),
@@ -157,15 +157,22 @@ CASES = [
      replace(CRC32_CODE, "prepare(work.as_mut_ptr())", "prepare(work.as_mut_ptr().add(1))"),
      REPLAY, "a store outside the tables"),
     ("a limit of code words one too high", replace(CODES, "((value + k) <<<", "((value + k + 1) <<<"),
-     FACE_CODES, "Refinement/CodesBuild.lean"),
+     FACE, "Refinement/CodesBuild.lean"),
     ("an incomplete code let through by the core", replace(CODES, "if total ≤ 1 then 2", "if total ≤ 2 then 2"),
-     FACE_CODES, "Refinement/CodesBuild.lean"),
-    ("a lookup of more bits than the table has", replace(CODES, "read 2047 bits", "read 4095 bits"),
-     FACE_CODES, "Core/Codes.lean"),
-    ("a symbol read back wrongly", replace(CODES_CODE, "symbol: entry >> 4", "symbol: entry >> 5"),
-     REPLAY, "code tables, compiled from Lean: after"),
-    ("code tables one word too far", replace(CODES_CODE, "work.as_mut_ptr(),", "work.as_mut_ptr().wrapping_add(1),"),
-     REPLAY, "code tables, compiled from Lean: after"),
+     FACE, "Refinement/CodesBuild.lean"),
+    ("a lookup of more bits than the table has", replace(CORE, "Codes.read 2047", "Codes.read 4095"),
+     FACE, "Core/Inflate.lean"),
+    ("a match from before the output",
+     replace(CORE, "if hd : 1 ≤ distance ∧ distance ≤ o then", "if hd : 1 ≤ distance ∧ distance ≤ o + 1 then"),
+     FACE, "Core/Inflate.lean"),
+    ("tables of the fixed codes built for each block", replace(CORE, "if fixed = 1 then", "if fixed = 2 then"),
+     FACE, "Refinement/Blocks.lean"),
+    ("a wrong length for a symbol", replace(CORE, "else 4128", "else 4112"), FACE, "Refinement/Rounds.lean"),
+    ("a work area one word too far",
+     replace(FACE_CODE, "self.work.as_mut_ptr(),", "self.work.as_mut_ptr().wrapping_add(1),"),
+     REPLAY, "inflate, compiled from Lean: after 0 answers, one differs"),
+    ("changed files that are not replayed", replace("rust/lean-gz-test/src/main.rs", ".skip(1)", ".skip(2)"),
+     CORES, "FAILED  host: no ['inflate, changed files"),
     ("an answer that is not the specification's",
      replace(VECTORS, '.badStoredLength => "2 length"', '.badStoredLength => "2 type"'), REPLAY, "one differs"),
     ("a store that does not do what the model says",
@@ -173,7 +180,7 @@ CASES = [
      REPLAY, "a wrong byte"),
     ("a store past the end, on the target",
      replace(MEMORY, "&v, 8); #4; })", "&v, 8); ((uint8_t *)#5)[#6 + 8] = 0; #4; })"),
-     CORES, "compiled from Lean: after"),
+     CORES, "FAILED  virt"),
     ("a call that takes too much stack",
      replace(FACE_CODE, "let first = match", "core::hint::black_box(&mut [0u8; 1024]);\n        let first = match"),
      CORES, "bytes of stack is too much"),

@@ -2,7 +2,7 @@
 import LeanGz.Promises
 import LeanGz.Theorems.Capacity
 import LeanGz.Refinement.Crc32
-import LeanGz.Refinement.Decoder
+import LeanGz.Refinement.Inflate
 import LeanGz.Theorems.RoundTrip
 
 /-!
