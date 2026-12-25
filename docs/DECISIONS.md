@@ -32,6 +32,7 @@ so. Numbers are never reused.
 | D23 | The real kernel for tests is Ubuntu 24.04's first one for the Raspberry Pi, fetched from Ubuntu's archive | Default |
 | D24 | CI holds all three measurements of the real kernel to the budget of D16, beside the Rust version with unaligned loads | Default, within D16 |
 | D25 | CRC-32 moves each word of the input to four later places, by the method of Chorba. It has no tables, and does not use the processor's CRC32 instructions | Maintainer, 25 December 2026, from measurements |
+| D26 | Lean is 4.37.1, and was 4.28.0 before | Maintainer, 25 December 2026 |
 
 ## D7: How bounds and work are stated
 
@@ -206,7 +207,7 @@ go bit by bit. The method is Chorba, by Sam Russell
 ([arXiv 2412.16398](https://arxiv.org/abs/2412.16398)). We found the polynomial by our own search, and no
 code comes from elsewhere.
 
-We measured three ways on the real kernel, all of them in the whole decoder:
+We measured three ways on the real kernel, all of them in the whole decoder and with Lean 4.28.0:
 
 | Checksum | Instructions | Against the tables |
 |---|---:|---:|
@@ -217,9 +218,19 @@ We measured three ways on the real kernel, all of them in the whole decoder:
 The instructions would save 5 points more. For that, what they mean in Lean would be trusted, and a host without them would
 test other code. Moving words adds nothing to what is trusted, and a proof covers it.
 
-- **What got better besides:** no 8 KiB of tables, no call to fill them, and a small gzip member takes 23,427
+- **What got better besides:** no 8 KiB of tables, no call to fill them, and a small gzip member took 23,427
   instructions in place of 75,337.
-- **What got worse:** a short checksum on its own. A GPT header of 92 bytes takes 2,318 instructions, and took 457 with
+- **What got worse:** a short checksum on its own. A GPT header of 92 bytes took 2,318 instructions, and 457 with
   tables that were filled already for 52,778.
 - **Five words of state and a place in the input** are more than the shared loop holds, so there is a second one with
   six words. Both count their rounds. One made out of the other was tried, and Lean then allocates.
+
+## D26: Lean 4.37.1
+
+The maintainer asked for it on 2026-12-25, during step 7. No promise, specification or core changed for it, apart
+from the names of lemmas in two bounds proofs. On the real kernel the decoder takes 0.8% fewer instructions than
+with 4.28.0.
+
+Two things follow. Odo can import the theorems only once it uses 4.37.1 itself, because Lean does not load the
+compiled files of another version. And Lean now keeps lists of axioms in its compiled files. The audit does not
+use them: it walks the proofs.

@@ -64,7 +64,7 @@ LZ4, file or stream I/O, and threads. Leave no stubs for them.
   it, without the maintainer's agreement.
 - Tools: Cargo, Lake, the C compiler in Lean's toolchain, Python 3's standard library,
   shellcheck and QEMU. A new tool needs a decision record.
-- Keep Lean at the version seLe4n and Odo use, because Odo imports these theorems.
+- Lean stays at 4.37.1 (decision D26). Odo needs the same version to import these theorems.
 - Odo is GPL-3.0-or-later and this project is MIT. Follow Odo's style, and copy none of its code.
 - Test files from elsewhere, such as a kernel, are fetched by pinned URL and SHA-256 and never
   committed.

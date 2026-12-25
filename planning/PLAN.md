@@ -214,8 +214,8 @@ used; the measurements; and everything trusted or unproved.
 
 **The result:** `scripts/test_cores.py` fails if the real kernel takes more than 1.25 times the instructions of
 the direct Rust version (decision D24). The maintainer chose the checksum without tables (decision D25). With it
-the kernel takes 411,783,350 instructions, 17.7% fewer than in step 6, and 0.82 times the Rust version. The work
-area went from 33,216 to 25,024 bytes. No promise changed. The proof of the new checksum:
+the kernel took 17.7% fewer instructions than in step 6. With Lean 4.37.1 (decision D26) it takes 408,565,927, or
+0.81 times the Rust version. The work area went from 33,216 to 25,024 bytes. No promise changed. The proof of the new checksum:
 
 | File | Shows that |
 |---|---|

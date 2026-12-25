@@ -30,6 +30,8 @@ rev = "<commit>"
 - The crates use nothing from outside and do not use each other.
 - Their build scripts run Lake, which checks the proofs and then compiles the cores. So a build needs Lean
   4.37.1 on `PATH`, and the first one takes minutes.
+- **Odo needs Lean 4.37.1 too before it can import the theorems.** On 2026-12-25 Odo, seLe4n and Cada use 4.28.0.
+  Lean does not load the compiled files of another version, and these proofs do not build with 4.28.0.
 - We built a small loader for `aarch64-unknown-none-softfloat` and a Lean package that uses
   `gunzip_keeps`, each with such a pin and outside this repository.
 - Odo's `scripts/check_dependency_policy.py` lists what may be used, so it needs an entry for Lean-gz.
@@ -90,9 +92,9 @@ wrong length. The Rust crates are the supported way in.
 
 | Crate | Work area | Stack, the most measured | Code |
 |---|---:|---:|---:|
-| `lean-gz` | 25,024 bytes | 896 bytes | 17,488 bytes |
-| `lean-gz-inflate` | 24,960 bytes | 800 bytes | 14,824 bytes |
-| `lean-gz-crc32` | none | 208 bytes | 1,728 bytes |
+| `lean-gz` | 25,024 bytes | 752 bytes | 17,056 bytes |
+| `lean-gz-inflate` | 24,960 bytes | 656 bytes | 14,840 bytes |
+| `lean-gz-crc32` | none | 144 bytes | 1,312 bytes |
 
 - The work area is an array of `u64` and may hold anything before the first call.
 - **The stack is measured and not proved.** The test refuses more than 1,024 bytes. Leave room above that.
@@ -136,7 +138,7 @@ in the [plan](../planning/PLAN.md#conditions-the-statements-carry).
 ## The measurements
 
 **These are counts of instructions under QEMU, not times.** On a real 10.7 MB `Image.gz` that unpacks to
-29.9 MB, the decoder takes 411,783,350 instructions, 13.8 for each byte that comes out. That is 0.82 times
+29.9 MB, the decoder takes 408,565,927 instructions, 13.7 for each byte that comes out. That is 0.81 times
 the same algorithm written directly in Rust. The budget is 1.25 times, and CI refuses more
 ([D24](DECISIONS.md#d24-the-gate-on-speed)). [`MEASUREMENTS.md`](MEASUREMENTS.md) has the rest.
 
