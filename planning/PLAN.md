@@ -157,7 +157,7 @@ See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decision D17.
 
 | Row | Work | Done when |
 |---|---|---|
-| 5.1 | Loads of the output in the memory model, each with a proof that these calls wrote those bytes | `in_bounds` holds for a core that copies earlier output |
+| 5.1 | Loads of the output in the memory model, and the proof that they read only bytes that these calls wrote (decision D19) | `in_bounds` holds for a core that copies earlier output |
 | 5.2 | One complete call: a 64-bit bit buffer, a table lookup for each symbol, word-sized copies, and the fixed codes' tables kept from one block to the next | the fields of `Decoder.Keeps` hold for one call |
 | 5.3 | Bounded calls, with the state in the work area | `Inflate.Promise` is kept |
 | 5.4 | `lean-gz-inflate` in place of `lean-gz-codes` and of the pilot, which goes with its specification and promise; replay, mutated files from a fixed seed, and guard bytes around both memories | the host and the emulated target agree with the specification |
@@ -214,8 +214,8 @@ Of the code that runs:
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on. Odo must keep to that.
 - **The step from a C function to the model's call.** The proofs are about
-  `LeanGz.Core.Inflate.call` and `LeanGz.Core.Crc32.prepare` and `update`, on Lean values. That a pointer to the caller's memory stands for such a
-  value is by the design of `Memory.lean`, and the audit of the compiled form is what holds it.
+  `LeanGz.Core.Inflate.call`, `LeanGz.Core.Crc32.prepare` and `LeanGz.Core.Crc32.update`, on Lean
+  values. That a pointer to the caller's memory stands for such a value is by the design of `Memory.lean`, and the audit of the compiled form is what holds it.
 - **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
   The replay tests both.
 - **The instruction counts and the stack** are measured on the inputs in

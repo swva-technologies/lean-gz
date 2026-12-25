@@ -10,7 +10,7 @@ current numbers, and fails if a core differs from its specification or uses too 
 - **Machine.** QEMU 8.2.2, `virt` board, one Cortex-A76, `-icount shift=0`, MMU on. The
   processor's own event counter counts retired instructions, from just before the first call
   for an input to just after the last.
-- **Raspberry Pi 5.** PILINE
+- **Raspberry Pi 5.** The same program ran on the `raspi5b` machine of
   [rpi5_machine](https://github.com/swva-technologies/rpi5_machine) at commit `7128b02` (QEMU
   11.1.1). Every count was the same. That machine is emulated too. CI runs `virt` only.
   Set `LEAN_GZ_PI_QEMU` to that QEMU to run both.
@@ -54,9 +54,9 @@ unaligned words too.
   dynamic one that we found, 94 bits, and holds nothing. With a block of the fixed codes before
   each, both sets of tables are built every time, at 2,314 instructions for each byte of input.
   A proof bounds the rounds. Nothing proves that no stream takes more instructions.
-- **Both give the specification's 24,145 answers** for made-up streams, and as many again agree for
-  2,000 streams of real files with up to three changes each (39,824 answers here; the number depends on
-  Python's version of zlib).
+- **Both give the specification's 24,145 answers** for made-up streams, and those for
+  2,000 streams of real files with up to three changes each. That was 39,824 answers with the kernel
+  among the files.
 - **Stack: at most 800 bytes** on these inputs, the Rust face and the function around it included. The
   test's limit is 1,024.
 - **Code: 14,824 bytes,** with no data and no outside symbol.

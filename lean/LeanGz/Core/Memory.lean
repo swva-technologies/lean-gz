@@ -7,7 +7,7 @@ import LeanGz.Promises
 A core reads the compressed bytes (`Input`), and changes the output region and the work area.
 Lean would allocate to give back two changed memories, so one value, `Mem`, stands for both.
 In the compiled code a `Mem` is the work area's address and nothing else. The output's address
-goes beside it as an `Output`, which only the stores into that region use.
+goes beside it as an `Output`, which only the loads and stores of that region use.
 
 The `extern` definitions here are trusted: nothing proves that the C text does what the Lean
 definition beside it says. These facts make them right.
