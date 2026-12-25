@@ -11,9 +11,10 @@ from rust_tools import ROOT, RUST, run
 
 # Which crate may use which. The test program holds second versions of the cores, so nothing uses it.
 MAY_USE = {
+    "lean-gz": set(),
     "lean-gz-crc32": set(),
     "lean-gz-inflate": set(),
-    "lean-gz-test": {"lean-gz-crc32", "lean-gz-inflate"},
+    "lean-gz-test": {"lean-gz", "lean-gz-crc32", "lean-gz-inflate"},
 }
 
 

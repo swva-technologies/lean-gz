@@ -33,10 +33,20 @@ structure OneCall (r : Result) (state : State) (budget : Budget) (words : Nat)
     budget.perOutput * min limit (capacity - written) + budget.fixed
   /-- It keeps to its memory. -/
   inside : ∀ a ∈ o.accesses, a.Inside input.length capacity words
-  /-- What it read of the output was there before it, or it had written it itself. If there is more,
-  it wrote every byte up to where the next call goes on. -/
+  /-- What it read of the output was there before it, or it had written it itself. It wrote every
+  byte that it vouches for and that was not there. -/
   backed : ∃ total, Backed written total o.accesses.reverse ∧
-    (o.answer.isMore = true → total = written + limit)
+    ∀ w, o.answer.written = some w → total = w
+
+/-- A budget that is no lower serves as well. -/
+theorem OneCall.loosen {r : Result} {state : State} {budget budget' : Budget} {words : Nat}
+    {input : List UInt8} {capacity used written limit : Nat} {before : Memory} {o : Outcome}
+    {used' : Nat} (h : OneCall r state budget words input capacity used written limit before o used')
+    (h1 : budget.perInput ≤ budget'.perInput) (h2 : budget.perOutput ≤ budget'.perOutput)
+    (h3 : budget.fixed ≤ budget'.fixed) :
+    OneCall r state budget' words input capacity used written limit before o used' :=
+  { h with rounds := Nat.le_trans h.rounds (Nat.add_le_add (Nat.add_le_add
+      (Nat.mul_le_mul_right _ h1) (Nat.mul_le_mul_right _ h2)) h3) }
 
 section
 variable {d : Decoder} {spec : Nat → List UInt8 → Result} {budget : Budget} {state : State}
@@ -143,6 +153,9 @@ theorem goOn_allowed (each : EachCall d spec budget state) {input : List UInt8} 
     rw [Decoder.goOn, List.flatMap_cons] at e
     generalize d.call first input capacity limit memory = o at one e
     obtain ⟨total, backed, full⟩ := one.backed
+    have full : o.answer.isMore = true → total = written + limit := fun hm => by
+      refine full _ ?_
+      rw [one.answer, Result.upTo, if_pos (Result.isMore_upTo (one.answer ▸ hm))]; rfl
     have here : ∀ later', o.accesses = earlier ++ a :: later' →
         a.Allowed input.length capacity (8 * d.workWords) (before ++ earlier) := fun later' e => by
       refine (one.inside a (by simp [e])).allowed fun hr hl p hp => ?_

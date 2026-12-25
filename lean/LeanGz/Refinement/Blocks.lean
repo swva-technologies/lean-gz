@@ -31,7 +31,7 @@ theorem goOnStored_ends (t : Input n) (output : Output c) (m : Mem n c size)
     (hc : stop.toNat ≤ c.toNat) {out : Array UInt8} {rest : Bits}
     (hold : Holds old first m out) (room : out.size ≤ stop.toNat) (status : m.now.work 3104 = going)
     (hat : At t.bytes c.toNat m.now.work out rest d) (mode : m.now.work 3110 = 2)
-    (paid : m.rounds + 128 * rest.length + a ≤ b + 4 * out.size) :
+    (paid : m.rounds + 128 * rest.length + a ≤ b + 2 * out.size) :
     Left t.bytes old first d stop.toNat a b rest.length 0 m.now.work
       (goOnStored t output stop m hc) := by
   obtain ⟨i, buf, count, o, mode', left, distance, hk, ho, hb, hpart⟩ := hat
@@ -137,17 +137,21 @@ structure Lasting (input : List UInt8) (work : Nat → UInt64) : Prop where
   /-- The flag. -/
   fixed : work 3114 = 1 → HasTables work fixedCodes
 
-theorem Lasting.congr {work work' : Nat → UInt64} (h : Lasting input work)
-    (same : ∀ j, ¬ Scratch j → work' j = work j) : Lasting input work' where
+theorem Lasting.congr_below {work work' : Nat → UInt64} (h : Lasting input work)
+    (same : ∀ j, j < 3120 → ¬ Scratch j → work' j = work j) : Lasting input work' where
   bases := by
     refine ⟨fun k e he => ?_, fun k e he => ?_⟩
     · have : k < 29 := (List.getElem?_eq_some_iff.mp he).1
-      rw [same _ (by unfold Scratch; omega)]; exact h.bases.lengths k e he
+      rw [same _ (by omega) (by unfold Scratch; omega)]; exact h.bases.lengths k e he
     · have : k < 30 := (List.getElem?_eq_some_iff.mp he).1
-      rw [same _ (by unfold Scratch; omega)]; exact h.bases.distances k e he
-  tail j h1 h2 := by rw [same _ (by unfold Scratch; omega)]; exact h.tail j h1 h2
-  fixed hf := (h.fixed (by rw [← same _ (by unfold Scratch; omega)]; exact hf)).congr
-    fun j _ _ _ => same j (by unfold Scratch; omega)
+      rw [same _ (by omega) (by unfold Scratch; omega)]; exact h.bases.distances k e he
+  tail j h1 h2 := by rw [same _ (by omega) (by unfold Scratch; omega)]; exact h.tail j h1 h2
+  fixed hf := (h.fixed (by rw [← same _ (by omega) (by unfold Scratch; omega)]; exact hf)).congr
+    fun j _ _ _ => same j (by omega) (by unfold Scratch; omega)
+
+theorem Lasting.congr {work work' : Nat → UInt64} (h : Lasting input work)
+    (same : ∀ j, ¬ Scratch j → work' j = work j) : Lasting input work' :=
+  h.congr_below fun j _ => same j
 
 /-- The rounds set aside for building the tables of the fixed codes, while they are not there. -/
 def owed (work : Nat → UInt64) : Nat := if work 3114 = 1 then 0 else 2525
@@ -158,16 +162,16 @@ def Opened (input : List UInt8) (old : Nat → UInt8) (first : Nat) (out : Array
     (last : UInt64) (a b bits : Nat) (m : Mem n c size) : Prop :=
   Holds old first m out ∧ ∃ rest, rest.length ≤ bits ∧
     (m.now.work 3104 = going ∧ Lasting input m.now.work ∧ m.now.work 3113 = last ∧
-        m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size ∧
+        m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size ∧
         (∃ d, At input c.toNat m.now.work out rest d ∧ whole = afterBlock c.toNat (last ≠ 0) d) ∧
         (m.now.work 3110 = 1 ∨ m.now.work 3110 = 2 ∧ rest.length + 32 ≤ bits) ∨
-      m.rounds + 128 * rest.length + a ≤ b + 4 * out.size + 2500 ∧
+      m.rounds + 128 * rest.length + a ≤ b + 2 * out.size + 2500 ∧
         ∃ why, refusalOf (m.now.work 3104) = some why ∧ whole = (out, .error why))
 
 /-- A refusal in a header. -/
 theorem Opened.refuse {out : Array UInt8} {whole : Decoded} {last : UInt64} {bits : Nat}
     {m : Mem n c size} {rest : Bits} (hold : Holds old first m out) (fewer : rest.length ≤ bits)
-    (paid : m.rounds + 128 * rest.length + a ≤ b + 4 * out.size + 2500) {status : UInt64}
+    (paid : m.rounds + 128 * rest.length + a ≤ b + 2 * out.size + 2500) {status : UInt64}
     {why : Refusal} (hw : refusalOf status = some why) (e : whole = (out, .error why)) :
     Opened input old first out whole last a b bits (answer m status) := by
   obtain ⟨h1, h2⟩ := answer_ends m status
@@ -185,7 +189,7 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
     (hw : Window input 53 i buf count rest) (lasting : Lasting input m.now.work)
     (status : m.now.work 3104 = going) (hlast : m.now.work 3113 = last)
     (fewer : rest.length ≤ bits)
-    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size)
+    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size)
     (hwhole : whole = afterBlock c.toNat (last ≠ 0) (readBlock 0 c.toNat rest out)) :
     Opened input old first out whole last a b bits (headerStored i buf count o m) := by
   have refuse : ∀ {status why}, refusalOf status = some why → takeStored rest = .error why →
@@ -372,7 +376,7 @@ theorem started_ends {codes : LeanGz.Codes} {fixed i buf count o last : UInt64} 
     (hfixed : fixed = 1 → codes = fixedCodes)
     (status : m.now.work 3104 = going) (hlast : m.now.work 3113 = last)
     (fewer : rest.length ≤ bits)
-    (paid : m.rounds + (if fixed = 1 then 0 else 2525) + 128 * rest.length + a ≤ b + 4 * out.size)
+    (paid : m.rounds + (if fixed = 1 then 0 else 2525) + 128 * rest.length + a ≤ b + 2 * out.size)
     (hwhole : whole = afterBlock c.toNat (last ≠ 0) (readItems codes c.toNat rest out)) :
     Opened input old first out whole last a b bits (started 1 fixed m) := by
   have e : started 1 fixed m = (((m.setWork modeAt 1 (by decide)).setWork leftAt 0
@@ -415,7 +419,7 @@ theorem headerFixed_ends {i buf count o last : UInt64} {m : Mem n c size}
     (lasting : Lasting input m.now.work)
     (status : m.now.work 3104 = going) (hlast : m.now.work 3113 = last)
     (fewer : rest.length ≤ bits)
-    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 4 * out.size)
+    (paid : m.rounds + owed m.now.work + 128 * rest.length + a ≤ b + 2 * out.size)
     (hwhole : whole = afterBlock c.toNat (last ≠ 0) (readBlock 1 c.toNat rest out)) :
     Opened input old first out whole last a b bits (headerFixed m) := by
   unfold headerFixed

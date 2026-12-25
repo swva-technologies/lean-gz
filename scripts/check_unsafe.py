@@ -16,6 +16,8 @@ from rust_tools import RUST, TARGET, run
 
 ALLOWED = {
     # The faces of the cores, with the declarations their build scripts write.
+    "lean-gz/src/lib.rs",
+    "lean-gz: calls.rs",
     "lean-gz-crc32/src/lib.rs",
     "lean-gz-crc32: calls.rs",
     "lean-gz-inflate/src/lib.rs",

@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MIT
-"""Makes the inputs of `test_cores.py` from fixed seeds: the DEFLATE streams that it measures, and streams
-of real files that are changed before they are decoded."""
+"""Makes the inputs of `test_cores.py` from fixed seeds: the DEFLATE streams and gzip members that it
+measures, and those of real files that are changed before they are decoded."""
 
-import os
 import pathlib
 import random
 import struct
+import sys
 import zlib
 
+import kernel
 from compare_zlib import LENGTH_ORDER, Writer, codes
 from rust_tools import run
 
@@ -82,18 +83,47 @@ def toolchain(where, suffix):
     return b"".join(path.read_bytes() for path in sorted(root.rglob(f"*{suffix}")))[:1 << 20]
 
 
-def kernel():
-    """The arm64 kernel that `LEAN_GZ_KERNEL` names, or nothing."""
-    name = os.environ.get("LEAN_GZ_KERNEL")
-    return pathlib.Path(name).read_bytes() if name else b""
+def member(stream, plain, flags=0, rng=None):
+    """A gzip member with a stream in it, and the optional fields that the flags name."""
+    header = struct.pack("<BBBBIBB", 0x1f, 0x8b, 8, flags, 0, 0, 255)
+    if flags & 4:
+        extra = rng.randbytes(rng.randint(0, 60))
+        header += struct.pack("<H", len(extra)) + extra
+    for flag, text in ((8, b"a name"), (16, b"a remark")):
+        if flags & flag:
+            header += text + b"\0"
+    if flags & 2:
+        header += struct.pack("<H", zlib.crc32(header) & 0xFFFF)
+    return header + stream + struct.pack("<II", zlib.crc32(plain), len(plain) & 0xFFFFFFFF)
+
+
+def real_kernel():
+    """A real arm64 kernel: the `Image.gz`, the DEFLATE stream in it, and what it unpacks to."""
+    packed = kernel.kernel().read_bytes()
+    if packed[3] != 0:
+        sys.exit("the kernel's header has optional fields")
+    stream = packed[10:-8]
+    image = zlib.decompress(stream, wbits=-15)
+    if not kernel.is_pinned(image, kernel.IMAGE_SHA256):
+        sys.exit("zlib does not unpack the kernel to the pinned bytes")
+    return packed, stream, image
 
 
 def cases():
-    """Each input: a name, the limit of a call, the stream and the bytes in it."""
+    """Each input: a name, whether it is a gzip member, the limit of a call, the input and what is in it."""
+    packed, stream, image = real_kernel()
+    yield "an arm64 kernel, Image.gz", True, ALL, packed, image
+    yield "the same, 65,536 bytes a call", True, 65536, packed, image
+    yield "a small gzip member of 200 bytes", True, ALL, member(deflated(image[:200]), image[:200]), image[:200]
+    yield "an arm64 kernel, its DEFLATE stream", False, ALL, stream, image
+    for name, limit, data, plain in made():
+        yield name, False, limit, data, plain
+
+
+def made():
+    """DEFLATE streams: a name, the limit of a call, the stream and the bytes in it."""
     text = toolchain("src/lean", ".lean")
     noise = random.Random(1).randbytes(1 << 20)
-    if image := kernel():
-        yield "an arm64 kernel", ALL, deflated(image), image
     yield "1 MiB of source text", ALL, deflated(text), text
     yield "the same, 4,096 bytes a call", 4096, deflated(text), text
     yield "the same, fixed codes", ALL, deflated(text, strategy=zlib.Z_FIXED), text
@@ -108,24 +138,30 @@ def cases():
 
 
 def real():
-    """Streams that zlib makes, in several ways, of pieces of real files."""
+    """What zlib makes, in several ways, of pieces of real files: the streams, and the bytes in them."""
     rng = random.Random(1952)
-    files = [data for data in (toolchain("src/lean", ".lean"), toolchain("lib/lean", ".olean"), kernel()) if data]
+    files = [toolchain("src/lean", ".lean"), toolchain("lib/lean", ".olean"), real_kernel()[2]]
     for i in range(240):
         data = files[i % len(files)]
         at = rng.randrange(len(data) - 3000)
         strategy = rng.choice([zlib.Z_DEFAULT_STRATEGY] * 4 + [zlib.Z_HUFFMAN_ONLY, zlib.Z_RLE, zlib.Z_FIXED])
-        yield deflated(data[at:at + rng.randint(1, 3000)], rng.choice([1, 6, 9]), strategy)
+        plain = data[at:at + rng.randint(1, 3000)]
+        yield deflated(plain, rng.choice([1, 6, 9]), strategy), plain
 
 
-def write_real(path):
-    """Writes the streams for `lean/Vectors.lean`, one on each line."""
-    pathlib.Path(path).write_text("".join(f"{stream.hex()}\n" for stream in real()))
+def write_real(streams, members):
+    """Writes the streams for `lean/Vectors.lean`, one on each line, and gzip members that hold them."""
+    rng = random.Random(1950)
+    pairs = list(real())
+    pathlib.Path(streams).write_text("".join(f"{stream.hex()}\n" for stream, _ in pairs))
+    pathlib.Path(members).write_text(
+        "".join(f"{member(*pair, rng.randrange(32), rng).hex()}\n" for pair in pairs))
 
 
 def write(path):
-    """Writes the cases for `src/measure.rs`: a name of 64 bytes, four numbers and the stream."""
+    """Writes the cases for `src/measure.rs`: a name of 64 bytes, five numbers and the input."""
     with open(path, "wb") as to:
-        for name, limit, data, plain in cases():
-            to.write(struct.pack("<64sQQQQ", name.encode(), limit, len(data), len(plain), zlib.crc32(plain)))
+        for name, is_gzip, limit, data, plain in cases():
+            to.write(struct.pack("<64sQQQQQ", name.encode(), is_gzip, limit, len(data), len(plain),
+                                 zlib.crc32(plain)))
             to.write(data)

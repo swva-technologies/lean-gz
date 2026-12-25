@@ -27,4 +27,7 @@ theorem crc32_core : Crc32.Promise crc32Checksum := crc32_keeps
 /-- The DEFLATE decoder that runs keeps its list. -/
 theorem inflate_core : Inflate.Promise inflateDecoder := inflate_keeps
 
+/-- The gzip decoder that runs keeps its list. -/
+theorem gzip_core : Gzip.Promise gunzipDecoder := gunzip_keeps
+
 end LeanGzAudit

@@ -149,14 +149,14 @@ def At (input : List UInt8) (capacity : Nat) (work : Nat → UInt64) (out : Arra
 
 /-- What going on with a block leaves, from memory whose other words were `words`. `d` is what the
 specification makes of the block, `stop` where the call ends. The work is counted: a bit of input pays
-for 128 rounds and a byte of output for 4. At first `bits` bits were left. At least `least` go if the
+for 128 rounds and a byte of output for 2. At first `bits` bits were left. At least `least` go if the
 block ends. -/
 def Left (input : List UInt8) (old : Nat → UInt8) (first : Nat) (d : Decoded) (stop a b bits least : Nat)
     (words : Nat → UInt64) (m : Mem n c size) : Prop :=
   (∀ j, ¬ Scratch j → m.now.work j = words j) ∧ ∃ out rest, Holds old first m out ∧
     out.size ≤ stop ∧ rest.length ≤ bits ∧
-    m.rounds + 128 * rest.length + a ≤ b + 4 * out.size + 32 ∧
-    (m.now.work 3104 = going ∧ m.rounds + 128 * rest.length + a ≤ b + 4 * out.size ∧
+    m.rounds + 128 * rest.length + a ≤ b + 2 * out.size + 32 ∧
+    (m.now.work 3104 = going ∧ m.rounds + 128 * rest.length + a ≤ b + 2 * out.size ∧
         rest.length + least ≤ bits ∧ d = (out, .ok rest) ∧
         (∃ i buf count, Kept m.now.work i buf count (.ofNat out.size) 0 0 0 ∧
           Buffer input i buf count rest) ∨

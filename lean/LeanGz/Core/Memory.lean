@@ -23,7 +23,11 @@ definition beside it says. These facts make them right.
 * **One output.** A core cannot make an `Output`, only pass on the one it was given.
 * **A word in place of an address.** A call whose answer is one word gives back a `Reply`: a word
   in the compiled code, and the word with the memory's record in the model. A core cannot read
-  one, only return it.
+  one, only return it. One that asked another core gets the word from `askInput` or `askOutput`.
+* **Memory is lent and given back.** `lendInput`, `askInput` and `askOutput` let one core call another
+  on part of its memory. In the compiled code that is a second address into the same memory, so
+  the lender must not touch it in between. The parts of these three are private, and the audit of the
+  compiled form refuses a use of memory that is lent.
 * **Unaligned words.** An eight-byte load or store at any address assumes a little-endian
   machine and, on AArch64, normal memory with the MMU on.
 
@@ -42,6 +46,14 @@ def Access.Inside (a : Access) (n c w : Nat) : Prop :=
   | .output, _ => a.start + a.length ≤ c
   | .work, _ => a.start + a.length ≤ 8 * w
   | .input, true => False
+
+/-- Where an access of a core falls in the memory of the one that called it. The input began at byte
+`start` of `source`, and the work area at word `base`. -/
+def Access.placed (a : Access) (source : Region) (start base : Nat) : Access :=
+  match a.region with
+  | .input => ⟨source, a.store, start + a.start, a.length⟩
+  | .output => a
+  | .work => ⟨.work, a.store, 8 * base + a.start, a.length⟩
 
 /-- What changed between two memories was stored to. -/
 def Honest (before after : Memory) (accesses : List Access) : Prop :=
@@ -260,6 +272,129 @@ def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
     (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteWork i h
   next (m.workWord i rfl) m
+
+/-! ### Lending
+
+One core calls another on part of its memory. The other one sees an input, an output region and a work
+area of its own, and its record starts empty. When it is done, what it stored and its record
+become the lender's, with each access where it falls in the lender's memory. -/
+
+/-- What `m` is once a core gave back `r`, which ran on part of it. Bytes and words that it stored to are
+as it left them, and the others as they were. Its input began at byte `start` of `source`,
+and its work area at word `base`. -/
+noncomputable def returned {n' c' w' : UInt64} (m : Mem n c w) (source : Region) (start base : Nat)
+    (r : Mem n' c' w')
+    (hs : source = .input ∧ start + n'.toNat ≤ n.toNat ∨
+      source = .output ∧ start + n'.toNat ≤ c.toNat)
+    (hc : c'.toNat ≤ c.toNat) (hw : base + w'.toNat ≤ w.toNat) : Mem n c w where
+  before := m.before
+  now := open Classical in {
+    output := fun p =>
+      if ∃ a ∈ r.log, a.region = .output ∧ a.store ∧ a.Covers p then r.now.output p
+      else m.now.output p
+    work := fun j =>
+      if base ≤ j ∧ ∃ a ∈ r.log, a.region = .work ∧ a.store ∧ ∃ p, a.Covers p ∧ p / 8 = j - base then
+        r.now.work (j - base)
+      else m.now.work j }
+  log := r.log.map (·.placed source start base) ++ m.log
+  rounds := m.rounds + r.rounds
+  inside := by
+    intro b hb
+    rcases List.mem_append.mp hb with hb | hb
+    · obtain ⟨⟨region, store, first, length⟩, ha, rfl⟩ := List.mem_map.mp hb
+      have h := r.inside _ ha
+      cases region <;> cases store <;> rcases hs with ⟨rfl, hs⟩ | ⟨rfl, hs⟩ <;>
+        simp only [Access.placed, Access.Inside] at h ⊢ <;> omega
+    · exact m.inside b hb
+  honest := by
+    refine ⟨fun p hp => ?_, fun j hj => ?_⟩
+    · dsimp only at hp
+      split at hp
+      · next h =>
+        obtain ⟨⟨region, store, first, length⟩, ha, rfl, h1, h2⟩ := h
+        exact ⟨_, List.mem_append_left _ (List.mem_map_of_mem ha), rfl, h1, h2⟩
+      · exact (m.honest.1 p hp).imp fun _ ⟨ha, h⟩ => ⟨List.mem_append_right _ ha, h⟩
+    · dsimp only at hj
+      split at hj
+      · next h =>
+        obtain ⟨hb, ⟨region, store, first, length⟩, ha, rfl, h1, p, ⟨h2, h3⟩, h4⟩ := h
+        refine ⟨_, List.mem_append_left _ (List.mem_map_of_mem ha), rfl, h1, 8 * base + p, ?_, ?_⟩
+        · simp only [Access.placed, Access.Covers] at h2 h3 ⊢; omega
+        · omega
+      · exact (m.honest.2 j hj).imp fun _ ⟨ha, h⟩ => ⟨List.mem_append_right _ ha, h⟩
+
+/-- The memory that another core gets: the output region up to some byte, and the work area from word
+`base`. -/
+@[extern c inline "((lean_object *)((uint64_t *)#4 + #5))"]
+private def lend (m : @& Mem n c w) (base : UInt64) (n' c' w' : UInt64) : Mem n' c' w' where
+  before := ⟨m.now.output, fun j => m.now.work (base.toNat + j)⟩
+  now := ⟨m.now.output, fun j => m.now.work (base.toNat + j)⟩
+  log := []
+  rounds := 0
+  inside := fun _ h => by cases h
+  honest := ⟨fun _ h => absurd rfl h, fun _ h => absurd rfl h⟩
+
+/-- The input of another core: `size` bytes of this one from `start`. -/
+@[extern c inline "((lean_object *)((uint8_t const *)#2 + #3))"]
+private def inputPart (t : @& Input n) (start size : UInt64)
+    (h : start.toNat + size.toNat ≤ n.toNat) : Input size where
+  bytes := (t.bytes.drop start.toNat).take size.toNat
+  sized := by rw [List.length_take, List.length_drop, t.sized]; omega
+
+/-- The same from the output region. It is made from memory that was lent without any output, so
+no store changes these bytes while they are in use. -/
+@[extern c inline "((lean_object *)((uint8_t const *)#5 + #6))"]
+private def outputPart (m : @& Mem n 0 w) (_o : @& Output c) (start size : UInt64)
+    (_h : start.toNat + size.toNat ≤ c.toNat) : Input size where
+  bytes := (List.range size.toNat).map fun k => m.now.output (start.toNat + k)
+  sized := by simp
+
+/-- The word of a reply. -/
+@[extern c inline "((uint64_t)(uintptr_t)#4)"]
+private def word (r : @& Reply n c w) : UInt64 := r.value
+
+/-- Ends the lending to a core whose input was part of this one's. -/
+@[extern c inline "#7"]
+private def backInput {n' c' w' : UInt64} (m : Mem n c w) (start base : UInt64) (_t : Input n')
+    (r : Reply n' c' w') (hn : start.toNat + n'.toNat ≤ n.toNat) (hc : c'.toNat ≤ c.toNat)
+    (hw : base.toNat + w'.toNat ≤ w.toNat) : Mem n c w :=
+  m.returned .input start.toNat base.toNat r.mem (.inl ⟨rfl, hn⟩) hc hw
+
+/-- Ends the lending to a core whose input was part of the output. -/
+@[extern c inline "#6"]
+private def backOutput {n' w' : UInt64} (m : Mem n c w) (start base : UInt64) (_t : Input n')
+    (r : Reply n' 0 w') (hn : start.toNat + n'.toNat ≤ c.toNat)
+    (hw : base.toNat + w'.toNat ≤ w.toNat) : Mem n c w :=
+  m.returned .output start.toNat base.toNat r.mem (.inr ⟨rfl, hn⟩) (Nat.zero_le _) hw
+
+/-- Calls another core. It gets `size` bytes of the input from `start`, the first `c'` bytes of the output
+region, and `w'` words of the work area from `base`. -/
+@[inline] def lendInput (m : Mem n c w) (t : @& Input n) (start size c' base w' : UInt64)
+    (hn : start.toNat + size.toNat ≤ n.toNat) (hc : c'.toNat ≤ c.toNat)
+    (hw : base.toNat + w'.toNat ≤ w.toNat)
+    (run : Input size → Mem size c' w' → Mem size c' w') : Mem n c w :=
+  let part := inputPart t start size hn
+  let r := (run part (m.lend base size c' w')).reply 0
+  m.backInput start base part r hn hc hw
+
+/-- The same for a core that answers with a word, and gets no output. Goes on with the word. -/
+@[inline] def askInput {α : Type} (m : Mem n c w) (t : @& Input n) (start size base w' : UInt64)
+    (hn : start.toNat + size.toNat ≤ n.toNat) (hw : base.toNat + w'.toNat ≤ w.toNat)
+    (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) : α :=
+  let part := inputPart t start size hn
+  let r := run part (m.lend base size 0 w')
+  let v := word r
+  next v (m.backInput start base part r hn (Nat.zero_le _) hw)
+
+/-- The same for a core whose input is `size` bytes of the output region from `start`. -/
+@[inline] def askOutput {α : Type} (m : Mem n c w) (o : @& Output c) (start size base w' : UInt64)
+    (hn : start.toNat + size.toNat ≤ c.toNat) (hw : base.toNat + w'.toNat ≤ w.toNat)
+    (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) : α :=
+  let lent := m.lend base size 0 w'
+  let part := lent.outputPart o start size hn
+  let r := run part lent
+  let v := word r
+  next v (m.backOutput start base part r hn hw)
 
 end Mem
 

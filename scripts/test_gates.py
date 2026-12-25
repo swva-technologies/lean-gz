@@ -21,10 +21,12 @@ AUDIT = ["lake", "env", "lean", "lean/LeanGzAudit/Audit.lean"]
 EXAMPLES = ["lake", "build", "LeanGzAudit.Examples"]
 COMPILED = ["lake", "build", "LeanGzAudit.Compiled"]
 UNSAFE = [sys.executable, "scripts/check_unsafe.py"]
+KERNEL = [sys.executable, "scripts/kernel.py"]
 CORES = [sys.executable, "scripts/test_cores.py"]
 CARGO = ["cargo", "--config", "term.quiet=true"]
 FACE = [*CARGO, "build", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-inflate"]
 FACE_CRC32 = [*FACE[:-1], "lean-gz-crc32"]
+FACE_GZIP = [*FACE[:-1], "lean-gz"]
 REPLAY = [*CARGO, "run", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-test"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
 PROMISES = "lean/LeanGz/Promises.lean"
@@ -36,8 +38,10 @@ MEMORY = "lean/LeanGz/Core/Memory.lean"
 CORE = "lean/LeanGz/Core/Inflate.lean"
 COPY = "lean/LeanGz/Core/Copy.lean"
 CRC32 = "lean/LeanGz/Core/Crc32.lean"
+GZIP_CORE = "lean/LeanGz/Core/Gzip.lean"
 CODES = "lean/LeanGz/Core/Codes.lean"
 FACE_CODE = "rust/lean-gz-inflate/src/lib.rs"
+GZIP_CODE = "rust/lean-gz/src/lib.rs"
 CRC32_CALLS = "rust/lean-gz-crc32/build.rs"
 CRC32_CODE = "rust/lean-gz-crc32/src/lib.rs"
 VECTORS = "lean/Vectors.lean"
@@ -171,6 +175,30 @@ CASES = [
     ("a work area one word too far",
      replace(FACE_CODE, "self.work.as_mut_ptr(),", "self.work.as_mut_ptr().wrapping_add(1),"),
      REPLAY, "inflate, compiled from Lean: after 0 answers, one differs"),
+    ("a core that reads memory while it is lent",
+     append(GZIP_CORE, "namespace LeanGz.Core\n" + EXPORT + "def planted (n c : UInt64) (t : Input n) (m : Mem n c 2) : Mem n c 2 :=\n"
+            "  let m := m.noteWork 0 (by decide)\n"
+            "  Mem.after t ⟨#[]⟩ (m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>\n"
+            "    lent.setWork 0 (m.workWord 0 rfl) (by decide))\nend LeanGz.Core\n"),
+     COMPILED, "uses memory while it is lent"),
+    ("another mark at the start of a gzip member", replace(GZIP_CORE, "0x088b1f", "0x088b1e"),
+     FACE_GZIP, "Refinement/Header.lean"),
+    ("a checksum that is not compared", replace(GZIP_CORE, "if sent &&& 0xffffffff ≠ crc then", "if crc ≠ crc then"),
+     FACE_GZIP, "Refinement/Gzip.lean"),
+    ("a checksum of too few bytes", replace(GZIP_CORE, "out old (written - old)", "out old (written - old - 1)"),
+     FACE_GZIP, "Core/Gzip.lean"),
+    ("memory lent from the wrong word", replace(MEMORY, "((uint64_t *)#4 + #5)", "((uint64_t *)#4 + #5 + 1)"),
+     REPLAY, "gzip, compiled from Lean: after 0 answers, one differs"),
+    ("the output lent from the wrong byte", replace(MEMORY, "((uint8_t const *)#5 + #6)", "((uint8_t const *)#5 + #6 + 1)"),
+     REPLAY, "gzip, compiled from Lean: after "),
+    ("a refusal by another name", replace(GZIP_CODE, "10 => Answer::Refused(Refusal::WrongChecksum)",
+                                          "10 => Answer::Refused(Refusal::WrongLength)"),
+     REPLAY, "gzip, compiled from Lean: after "),
+    ("another kernel than the pinned one", replace("scripts/kernel.py", 'KERNEL_SHA256 = "4', 'KERNEL_SHA256 = "5'),
+     KERNEL, "the kernel in the package is not the pinned one"),
+    ("a real file that does not hold what is expected",
+     replace("scripts/test_cores.py", "write_bytes(real_kernel()[2])", 'write_bytes(real_kernel()[2][:-1] + b"\1")'),
+     CORES, "'a real file, at most 65536 bytes a call: right'] in:"),
     ("changed files that are not replayed", replace("rust/lean-gz-test/src/main.rs", ".skip(1)", ".skip(2)"),
      CORES, "FAILED  host: no ['inflate, changed files"),
     ("an answer that is not the specification's",

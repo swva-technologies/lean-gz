@@ -27,6 +27,9 @@ so. Numbers are never reused.
 | D18 | Inflate keeps its whole state in the work area between rounds of its outer loop, and builds the tables of the fixed codes only when a dynamic block has overwritten them | Default |
 | D19 | A load of the output takes a proof that it is inside the region. That those bytes were written is proved of the whole core, not carried by the load | Default |
 | D20 | No copy writes past the bytes that it is asked for, and a call may take 1,024 bytes of stack in the test | Default, measured |
+| D21 | A core may call another on part of its memory. It lends that part and touches none of its memory until it gets it back | Default |
+| D22 | Gzip adds the bytes of a call to the checksum when the DEFLATE decoder is done with them, not while it writes them | Default, measured |
+| D23 | The real kernel for tests is Ubuntu 24.04's first one for the Raspberry Pi, fetched from Ubuntu's archive | Default |
 
 ## D7: How bounds and work are stated
 
@@ -155,3 +158,34 @@ anyway. Promise 3 says that bytes past the answer's length stay as they were, so
 have to know that there is room, and still break the promise at a call's limit. This one copies eight
 bytes at a time and ends with a piece that overlaps the one before. It meets the budget that way, so
 we did not measure the other.
+
+## D21: One core calls another
+
+Gzip is made of two cores that are proved already. It hands the DEFLATE decoder the input after the header
+and the front of the work area, and the CRC-32 core a part of the output as its input. In C each is an
+address and an offset. In the model the other core gets memory of its own, with an empty record, and what
+it stored and its record come back with each access moved to where it falls. So the proofs of both cores are
+used as they are, and the bounds and the work of the whole follow.
+
+While memory is lent there are two addresses into it. That is right only if the lender leaves it alone, and
+the type system does not say so. The audit of the compiled form does: between lending and giving back it
+allows calls that do not name the lent memory, and nothing else. The six one-line C texts for this join the
+trusted ones, and nothing outside `Memory.lean` can use them alone.
+
+## D22: When the checksum is computed
+
+The brief asks for a checksum that is kept up as bytes come out. It is kept up once a call: the
+decoder writes at most `limit` bytes, and then those are summed. Doing it inside the decoder's loop would
+have made a second decoder with a second proof, and a match would be summed in pieces of a few bytes. The
+price is that a call reads its new bytes again. A caller with a limit has them read again soon after they are
+written. We have not measured what that means in time.
+
+The bytes of a call that answers "more" are not checked against anything yet, because the checksum is at the
+end of the file. Only "done" says that they are right.
+
+## D23: Which kernel
+
+It is a real `Image.gz` for the first board, as its distributor made it. Debian's arm64 packages hold the
+kernel without gzip, so a test would have to compress it first. Ubuntu's package does not compress its
+files, so the kernel is a run of the package's bytes, and nothing has to parse the package. Both are
+pinned by SHA-256. If the archive drops it, the test fails and names the address.

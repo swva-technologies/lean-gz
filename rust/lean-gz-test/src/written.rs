@@ -2,7 +2,8 @@
 //! The same decoder written directly in safe Rust, with the same algorithm and the same tables,
 //! for comparing instruction counts. Nothing else may use it.
 
-use lean_gz_inflate::{Answer, Refusal, WORK_WORDS};
+use lean_gz::{Answer, Refusal};
+use lean_gz_inflate::WORK_WORDS;
 
 use crate::Calls;
 use crate::written_codes::{self as codes, Entry};
@@ -21,13 +22,13 @@ pub(crate) struct Decoder<'a> {
 }
 
 impl<'a> Calls<'a> for Decoder<'a> {
-    fn new(input: &'a [u8], output: &'a mut [u8], work: &'a mut [u64; WORK_WORDS]) -> Self {
-        Self {
+    fn new(input: &'a [u8], output: &'a mut [u8], work: &'a mut [u64]) -> Option<Self> {
+        Some(Self {
             input,
             output,
-            work,
+            work: work.first_chunk_mut()?,
             last: None,
-        }
+        })
     }
 
     fn decode(&mut self, limit: u64) -> Answer {
@@ -235,7 +236,7 @@ enum Ended {
 
 /// One call. It goes on from the work area unless it is the first for an input.
 #[inline(never)]
-fn decode(
+pub(crate) fn decode(
     first: bool,
     input: &[u8],
     output: &mut [u8],
