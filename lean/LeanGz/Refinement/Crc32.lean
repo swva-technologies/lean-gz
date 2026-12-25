@@ -196,7 +196,7 @@ theorem crc32_keeps : Crc32.Promise crc32Checksum where
     have ends := update_ends (n := .ofNat input.length)
       ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))).symm⟩ (crc32 done)
       (given _ 0 0 ⟨fun _ => 0, work⟩)
-    simp only [crc32Checksum, dif_pos h]
+    simp only [crc32Checksum, dite_eq_left h]
     rw [ends.2, UInt32.toUInt32_toUInt64]
     simp only [crc32, UInt32.not_not, List.foldl_append]
   prepare_in_bounds _ := fun earlier a later e => absurd e (by simp [crc32Checksum])
@@ -204,7 +204,7 @@ theorem crc32_keeps : Crc32.Promise crc32Checksum where
   update_in_bounds work crc input h := by
     have e : (UInt64.ofNat input.length).toNat = input.length :=
       UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))
-    simp only [crc32Checksum, dif_pos h]
+    simp only [crc32Checksum, dite_eq_left h]
     refine ⟨allAllowed_log _ e, fun a ha => ?_⟩
     obtain ⟨_, _, _, _, loads⟩ := (update_ends (n := .ofNat input.length) ⟨input, e.symm⟩ crc
       (given _ 0 0 ⟨fun _ => 0, work⟩)).1
@@ -215,7 +215,7 @@ theorem crc32_keeps : Crc32.Promise crc32Checksum where
       UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))
     obtain ⟨k, hk, _, hr, _⟩ := (update_ends (n := .ofNat input.length) ⟨input, e.symm⟩ crc
       (given _ 0 0 ⟨fun _ => 0, work⟩)).1
-    simp only [crc32Checksum, dif_pos h, hr]
+    simp only [crc32Checksum, dite_eq_left h, hr]
     show 0 + k ≤ _
     omega
 

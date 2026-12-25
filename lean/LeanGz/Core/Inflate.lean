@@ -21,7 +21,7 @@ four words. A literal or match that does not fit under the call's limit is where
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size)
+open LeanGz.Core.Codes (size)
 
 variable {n c : UInt64} {α : Type}
 
@@ -547,8 +547,8 @@ theorem stop_le {limit o : UInt64} (h : o ≤ c) :
   have ec := sub_toNat h
   by_cases hl : limit < c - o
   · have hl' : limit.toNat < (c - o).toNat := hl
-    rw [if_pos hl, toNat_add_of_le (z := c) (by omega)]; omega
-  · rw [if_neg hl, toNat_add_of_le (z := c) (by omega)]; omega
+    rw [ite_eq_left hl, toNat_add_of_le (z := c) (by omega)]; omega
+  · rw [ite_eq_right hl, toNat_add_of_le (z := c) (by omega)]; omega
 
 /-- One call, for an exported one or for another core. `first` is not 0 for the first call for an
 input. A later one goes on from what the work area holds. It checks that, so that no work area can

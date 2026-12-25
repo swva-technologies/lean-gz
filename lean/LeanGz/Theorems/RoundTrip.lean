@@ -88,9 +88,9 @@ theorem takeStored_block (first : Bits) (bytes rest : List UInt8) (hf : first.le
   have sum : bytes.length + (0xffff - bytes.length) = 0xffff := by omega
   unfold takeStored
   rw [aligned]
-  simp only [bitsOf_append, List.append_assoc, bind, Except.bind, pure, Except.pure,
+  simp only [bitsOf_append, List.append_assoc, bind, Except.bind,
     takeNumber_append _ _ (two _), value _ h, value _ (Nat.sub_le _ _), sum, ne_eq, not_true,
-    if_false, takeBytes_bitsOf]
+    ite_false, takeBytes_bitsOf]
 
 /-- One stored block at the front of the input. -/
 theorem readBlocks_stored (capacity : Nat) (last : Bool) (bytes rest : List UInt8)
@@ -112,7 +112,7 @@ theorem readBlocks_stored (capacity : Nat) (last : Bool) (bytes rest : List UInt
         rest)) out = (out ++ bytes.toArray, .ok (bitsOf rest)) := by
     have : last.toNat / 2 = 0 := by cases last <;> rfl
     rw [this, readBlock, takeStored_block _ _ _ (by decide) h]
-    exact if_neg (by omega)
+    exact ite_eq_right (by omega)
   rw [readBlocks]
   split
   · next e => rw [number] at e; cases e
@@ -131,7 +131,7 @@ theorem readBlocks_deflateStored (capacity : Nat) (bytes rest : List UInt8) (out
   | case2 bytes h ih =>
     have ht : (bytes.take 0xffff).length = 0xffff := by rw [List.length_take]; omega
     rw [List.append_assoc, readBlocks_stored _ _ _ _ _ (by omega) (by omega)]
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     rw [ih _ (by simp only [Array.size_append, List.size_toArray, ht, List.length_drop]; omega),
       Array.append_assoc, List.append_toArray (bytes.take _), List.take_append_drop]
 
@@ -161,13 +161,13 @@ theorem gunzip_gzipStored (bytes rest : List UInt8) (capacity : Nat)
   have header : headerLength (gzipStored bytes ++ rest) = .ok 10 := by
     rw [input]
     generalize deflateStored bytes ++ (checksum ++ (length ++ rest)) = l
-    simp [headerLength, skipExtra, skipText, skipChecksum, bind, Except.bind, pure, Except.pure]
+    simp [headerLength, skipExtra, skipText, skipChecksum, bind, Except.bind]
   have trailer : checkTrailer bytes (checksum ++ (length ++ rest)) = .ok () := by
     have h4 : ((checksum ++ (length ++ rest)).drop 4).take 4 = length := by
       rw [← lc, List.drop_left, lc, ← ll, List.take_left]
     have h0 : (checksum ++ (length ++ rest)).take 4 = checksum := by rw [← lc, List.take_left]
-    rw [checkTrailer, if_neg (by simp only [List.length_append]; omega), h4, h0,
-      if_neg, if_neg]
+    rw [checkTrailer, ite_eq_right (by simp only [List.length_append]; omega), h4, h0,
+      ite_eq_right, ite_eq_right]
     · rw [← hl, littleEndian_littleBytes]; exact fun e => e rfl
     · rw [← hc, littleEndian_littleBytes]
       exact fun e => e (Nat.mod_eq_of_lt (crc32 bytes).toNat_lt)

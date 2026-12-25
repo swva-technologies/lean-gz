@@ -36,10 +36,10 @@ theorem getD_append (a : Array UInt8) (l : List UInt8) (p : Nat) :
   split <;> rfl
 
 theorem Extends.push (a : Array UInt8) (x : UInt8) : Extends a (a.push x) :=
-  ⟨by simp, fun p hp => by rw [getD_push, if_neg (Nat.ne_of_lt hp)]⟩
+  ⟨by simp, fun p hp => by rw [getD_push, ite_eq_right (Nat.ne_of_lt hp)]⟩
 
 theorem Extends.append (a : Array UInt8) (l : List UInt8) : Extends a (a ++ l.toArray) :=
-  ⟨by simp, fun p hp => by rw [getD_append, if_pos hp]⟩
+  ⟨by simp, fun p hp => by rw [getD_append, ite_eq_left hp]⟩
 
 theorem Extends.copyMatch (out : Array UInt8) (distance length : Nat) :
     Extends out (copyMatch out distance length) := by

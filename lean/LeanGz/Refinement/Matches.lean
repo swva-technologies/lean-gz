@@ -10,7 +10,7 @@ specification's `readCopy`, or refuses for the same reason.
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step Built read_spec lengthsIn)
+open LeanGz.Core.Codes (size Step Built read_spec lengthsIn)
 
 variable {n c : UInt64} {α : Type}
 
@@ -86,7 +86,7 @@ theorem entry_ends (h : Window input ready i buf count rest) {table : List (Nat 
   refine ⟨e1, e3, ?_⟩
   rw [e3, readEntry, ht]
   simp only [h.number hr]
-  by_cases hc : count.toNat < e.2 <;> simp only [hc, if_true, if_false] <;> rfl
+  by_cases hc : count.toNat < e.2 <;> simp only [hc, ite_true, ite_false] <;> rfl
 
 theorem lengthTable_bounds : ∀ e ∈ lengthTable, 3 ≤ e.1 ∧ e.1 < 2 ^ 15 ∧ e.2 ≤ 5 := by decide
 theorem distanceTable_bounds : ∀ e ∈ distanceTable, 1 ≤ e.1 ∧ e.1 < 2 ^ 15 ∧ e.2 ≤ 13 := by decide
@@ -117,7 +117,7 @@ theorem readMatch_ends (enough : Bool) (symbol : UInt64) (m : Mem n c size)
     generalize lengthTable[symbol.toNat] = e at ht
     have ⟨b1, b2, b3⟩ := lengthTable_bounds e (List.mem_of_getElem? ht)
     have hw := hbase.lengths _ _ ht
-    rw [dif_pos hs]
+    rw [dite_eq_left hs]
     simp only [Mem.withWork_eq]
     rw [place_toNat (b := 29) hs (by decide), show (lengthsBase : UInt64).toNat = 3040 from rfl]
     generalize m.now.work (3040 + symbol.toNat) = base at hw ⊢
@@ -128,9 +128,9 @@ theorem readMatch_ends (enough : Bool) (symbol : UInt64) (m : Mem n c size)
     rw [lacks_eq he (by omega), e1]
     simp only [e3, bind, Except.bind]
     by_cases hc : count.toNat < e.2
-    · simp only [hc, decide_true, if_true]
+    · simp only [hc, decide_true, ite_true]
       exact ⟨m1, 0, by omega, s1, .inl ⟨_, 2, rfl, rfl, rfl⟩⟩
-    · simp only [hc, decide_false, if_false, Bool.false_eq_true]
+    · simp only [hc, decide_false, ite_false, Bool.false_eq_true]
       generalize hlength : (base >>> 4) + lowest buf (base &&& 15) = length at e2 ⊢
       have small : buf.toNat % 2 ^ e.2 < 2 ^ 5 :=
         Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.two_pow_pos _)) (Nat.pow_le_pow_right (by decide) b3)
@@ -152,19 +152,19 @@ theorem readMatch_ends (enough : Bool) (symbol : UInt64) (m : Mem n c size)
       have s2 := s1.trans s2
       rw [er, hr]
       by_cases h0 : entry = 0
-      · rw [if_pos h0, if_pos (by rw [h0]; rfl)]
+      · rw [ite_eq_left h0, ite_eq_left (by rw [h0]; rfl)]
         exact ⟨m2, _, by omega, s2, .inl ⟨_, 7, rfl, rfl, rfl⟩⟩
       · have h0' : entry.toNat ≠ 0 := fun e => h0 (UInt64.toNat_inj.mp e)
         have eb := and_15 entry
         have es := shift_4 entry
         have hb15 : entry.toNat % 16 < 16 := Nat.mod_lt _ (by decide)
-        rw [if_neg h0, if_neg h0', lacks_eq he1 (by omega), eb]
+        rw [ite_eq_right h0, ite_eq_right h0', lacks_eq he1 (by omega), eb]
         have ht1 := w1.there (entry.toNat % 16) (by omega)
         by_cases hc1 : count1.toNat < entry.toNat % 16
-        · simp only [hc1, ht1.mpr hc1, decide_true, if_true]
+        · simp only [hc1, ht1.mpr hc1, decide_true, ite_true]
           exact ⟨m2, _, by omega, s2, .inl ⟨_, 2, rfl, rfl, rfl⟩⟩
         · have hc1' : ¬ rest1.length < entry.toNat % 16 := fun h => hc1 (ht1.mp h)
-          simp only [hc1, hc1', decide_false, if_false, Bool.false_eq_true]
+          simp only [hc1, hc1', decide_false, ite_false, Bool.false_eq_true]
           have w2 := w1.drop (k := entry &&& 15) (by omega) (ready' := 13) (by omega)
           have ec1 := sub_toNat (x := count1) (y := entry &&& 15) (by omega)
           have he2 : enough = true → 13 ≤ (count1 - (entry &&& 15)).toNat := fun h => by
@@ -184,7 +184,7 @@ theorem readMatch_ends (enough : Bool) (symbol : UInt64) (m : Mem n c size)
             have ⟨c1, c2, c3⟩ := distanceTable_bounds e' (List.mem_of_getElem? ht2)
             have hw2 := hbase.distances _ _ ht2
             rw [← s2.same _ (by omega)] at hw2
-            rw [dif_pos hs2]
+            rw [dite_eq_left hs2]
             rw [place_toNat (b := 30) hs2 (by decide), show (distancesBase : UInt64).toNat = 3072 from rfl]
             generalize m2.now.work (3072 + (entry >>> 4).toNat) = base2 at hw2 ⊢
             have s3 := s2.note (distancesBase + (entry >>> 4)) (place_lt (b := 30) hs2 (by decide))
@@ -192,19 +192,19 @@ theorem readMatch_ends (enough : Bool) (symbol : UInt64) (m : Mem n c size)
             obtain ⟨f1, f2, f3⟩ := entry_ends w2 ht2 hw2 c2 c3 (by omega)
             rw [lacks_eq he2 (by omega), f1, f3]
             by_cases hc2 : count2.toNat < e'.2
-            · simp only [hc2, decide_true, if_true]
+            · simp only [hc2, decide_true, ite_true]
               exact ⟨m3, _, by omega, s3, .inl ⟨_, 2, rfl, rfl, rfl⟩⟩
-            · simp only [hc2, decide_false, if_false, Bool.false_eq_true]
+            · simp only [hc2, decide_false, ite_false, Bool.false_eq_true]
               have w3 := w2.drop (k := base2 &&& 15) (by omega) (ready' := 0) (by omega)
               rw [f1] at w3
               exact ⟨m3, _, by omega, s3, .inr ⟨length, _, _, _, _, rfl, w3.toBuffer, by
                 rw [List.length_drop]; omega, by omega, by omega, by omega, rfl⟩⟩
           · have hs2' : ¬ (entry >>> 4).toNat < 30 := hs2
-            rw [dif_neg hs2, readEntry, List.getElem?_eq_none (by
+            rw [dite_eq_right hs2, readEntry, List.getElem?_eq_none (by
               show 30 ≤ _; omega)]
             exact ⟨m2, _, by omega, s2, .inl ⟨_, 7, rfl, rfl, rfl⟩⟩
   · have hs' : ¬ symbol.toNat < 29 := hs
-    rw [dif_neg hs, readEntry, List.getElem?_eq_none (by show 29 ≤ _; omega)]
+    rw [dite_eq_right hs, readEntry, List.getElem?_eq_none (by show 29 ≤ _; omega)]
     exact ⟨m, 0, by omega, .refl, .inl ⟨_, 7, rfl, rfl, rfl⟩⟩
 
 end LeanGz.Core.Inflate

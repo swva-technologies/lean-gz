@@ -11,7 +11,7 @@ limit. `prepare_ends`: the state that the first call starts from.
 
 namespace LeanGz.Core.Inflate
 
-open Codes (size Step)
+open LeanGz.Core.Codes (size Step)
 
 variable {n c : UInt64} {old : Nat → UInt8} {first : Nat} {a b : Nat}
 
@@ -46,13 +46,13 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
   rw [readBlocks_eq, hw.number (k := 3) (by omega)] at hwhole
   by_cases h3 : count1 < 3
   · have h3' : count1.toNat < 3 := h3
-    rw [if_pos h3]
-    rw [if_pos h3'] at hwhole
+    rw [ite_eq_left h3]
+    rw [ite_eq_left h3'] at hwhole
     exact ⟨0, rest.length, .refuse (hold.step s) (Nat.le_refl _) (by omega) (why := .truncated) rfl
       hwhole, Nat.le_refl _, .inr (by rw [(answer_ends _ _).1]; decide)⟩
   have h3' : ¬ count1.toNat < 3 := h3
-  rw [if_neg h3]
-  rw [if_neg h3'] at hwhole
+  rw [ite_eq_right h3]
+  rw [ite_eq_right h3'] at hwhole
   dsimp only at hwhole ⊢
   have there := hw.there 3 (by omega)
   have w1 := hw.drop (k := 3) (by simp only [UInt64.reduceToNat]; omega) (ready' := 53)
@@ -94,13 +94,13 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
     rw [show owed m3.now.work = owed m.now.work by unfold owed; rw [same _ (by omega)]]; omega
   refine ⟨last, rest1.length, ?_, by omega, .inl (by omega)⟩
   by_cases t0 : type = 0
-  · rw [if_pos t0]
+  · rw [ite_eq_left t0]
     subst t0
     exact headerStored_ends t.sized hs hold written room w1 lasting' status' hlast (Nat.le_refl _) paid'
       hwhole
-  rw [if_neg t0]
+  rw [ite_eq_right t0]
   by_cases t1 : type = 1
-  · rw [if_pos t1]
+  · rw [ite_eq_left t1]
     subst t1
     have k : Step m3 (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)) 0 (fun j => 3107 ≤ j ∧ j ≤ 3109) :=
       ((Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)
@@ -115,9 +115,9 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
       ((k.same _ (by omega)).trans status') ((k.same _ (by omega)).trans hlast) (Nat.le_refl _)
       (by rw [show owed m4.now.work = owed m3.now.work by unfold owed; rw [k.same _ (by omega)]]
           omega) hwhole
-  rw [if_neg t1]
+  rw [ite_eq_right t1]
   by_cases t2 : type = 2
-  · rw [if_pos t2]
+  · rw [ite_eq_left t2]
     subst t2
     obtain ⟨i2, buf2, count2, m4, e, hw2, k⟩ := refill_ends t i1 (buf1 >>> 3) (count1 - 3) m3
       w1.toBuffer lasting'.tail
@@ -128,7 +128,7 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
       ((k.same _ id).trans status') ((k.same _ id).trans hlast) (Nat.le_refl _)
       (by rw [show owed m4.now.work = owed m3.now.work by unfold owed; rw [k.same _ id]]
           omega) hwhole
-  rw [if_neg t2]
+  rw [ite_eq_right t2]
   have t3 : type.toNat = 3 := by
     have h0 : type.toNat ≠ 0 := fun h => t0 (UInt64.toNat_inj.mp h)
     have h1 : type.toNat ≠ 1 := fun h => t1 (UInt64.toNat_inj.mp h)
@@ -217,7 +217,7 @@ theorem nextBlock_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {left : UInt64} (h0
   have r1 := s1.rounds
   rcases h with ⟨status, paid, hleast, hd, i, buf, count, kept, hb⟩ | ⟨status, full, more, hat⟩ |
     ⟨why, status, hd⟩
-  · rw [if_neg (fun h => h status)]
+  · rw [ite_eq_right (fun h => h status)]
     have s2 : Step m1 (m1.noteWork lastAt (by decide)) 0 (fun _ => False) := Step.refl.note _ _
     have n2 : (m1.noteWork lastAt (by decide)).now = m.now := n1
     generalize m1.noteWork lastAt _ = m2 at s2 n2 ⊢
@@ -232,7 +232,7 @@ theorem nextBlock_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {left : UInt64} (h0
     rw [← elast] at hwhole
     rw [n1]
     by_cases hl : m.now.work 3113 = 0
-    · rw [if_neg (fun h => h hl)]
+    · rw [ite_eq_right (fun h => h hl)]
       have hw : whole = readBlocks c.toNat rest out := by
         rw [hwhole, hl]; rfl
       obtain ⟨last, bits', opened, h1, h2⟩ := header_ends t hs (a := a) (b := b) hold2 eo (by omega)
@@ -244,7 +244,7 @@ theorem nextBlock_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {left : UInt64} (h0
       generalize m3.noteWork statusAt _ = m4 at s3 n3 ⊢
       have r3 := s3.rounds
       rcases h with ⟨status3, lasting3, last3, paid3, ⟨d3, at3, w3⟩, mode3⟩ | ⟨paid3, why, status3, w3⟩
-      · rw [if_neg (fun h => h status3)]
+      · rw [ite_eq_right (fun h => h status3)]
         refine ⟨out, rest3, hold3.step s3, room, by omega, ?_, ?_, ?_, ?_⟩ <;> rw [n3]
         · exact status3
         · exact ⟨lasting3, d3, at3, by rw [last3]; exact w3⟩
@@ -253,21 +253,21 @@ theorem nextBlock_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {left : UInt64} (h0
           have := left.toNat_lt
           have h2 : bits' + 3 ≤ rest.length := h2.resolve_right fun h => h status3
           rcases mode3 with h | ⟨h, h'⟩
-          · rw [if_pos h]; omega
-          · rw [if_neg (by rw [h]; decide)]; omega
-      · rw [if_pos (not_going status3)]
+          · rw [ite_eq_left h]; omega
+          · rw [ite_eq_right (by rw [h]; decide)]; omega
+      · rw [ite_eq_left (not_going status3)]
         exact ⟨out, rest3, hold3.step s3, room, by omega, by omega, .inr (.inr ⟨why, by rw [n3]; exact status3, w3⟩)⟩
-    · rw [if_pos hl]
+    · rw [ite_eq_left hl]
       obtain ⟨s3, h1, h2⟩ := finished_ends place hb
       have r3 := s3.rounds
       refine ⟨out, rest, hold2.step s3, room, by omega, by omega, .inl ⟨h1, ?_, h2, ?_⟩⟩
       · rw [hwhole, decide_eq_true hl]; rfl
       · rw [s3.same _ (by omega), place.o]; exact eo
-  · rw [if_pos (by rw [status]; decide)]
+  · rw [ite_eq_left (by rw [status]; decide)]
     refine ⟨out, rest, hold.step s1, room, by omega, by omega, .inr (.inl ⟨by rw [n1]; exact status, full, ?_,
       by rw [n1]; exact ⟨lasting', d, hat, by rw [elast]; exact hwhole⟩⟩)⟩
     rw [hwhole]; exact Nat.lt_of_lt_of_le more (afterBlock_extends _ _ _).1
-  · rw [if_pos (not_going status)]
+  · rw [ite_eq_left (not_going status)]
     exact ⟨out, rest, hold.step s1, room, by omega, by omega, .inr (.inr ⟨why, by rw [n1]; exact status, by
       rw [hwhole, hd]; rfl⟩)⟩
 
@@ -297,8 +297,8 @@ theorem run_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63) 
     have hold1 := hold.step s1
     rw [← n1] at status hat lasting hwhole paid fuel ⊢
     by_cases h2 : m1.now.work 3110 = 0
-    · rw [if_pos h2]
-      rw [if_neg (by rw [h2]; decide)] at fuel
+    · rw [ite_eq_left h2]
+      rw [ite_eq_right (by rw [h2]; decide)] at fuel
       refine nextBlock_ends (a := a) (b := b) t hs h0 hc lasting hwhole (least := 0) ⟨fun _ _ => rfl, out, rest, hold1,
         room, Nat.le_refl _, by omega, .inl ⟨status, by omega, Nat.le_refl _, ?_⟩⟩ fewer fuel
       obtain ⟨i, buf, count, o, mode, left, distance, hk, ho, hb, hpart⟩ := hat
@@ -308,14 +308,14 @@ theorem run_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63) 
       · exact ⟨hd, i, buf, count, by rw [← ho, UInt64.ofNat_toNat]; exact hk, hb⟩
       · cases h
       · cases h
-    rw [if_neg h2]
+    rw [ite_eq_right h2]
     by_cases h3 : m1.now.work 3110 = 1
-    · rw [if_pos h3]
-      rw [if_pos h3] at fuel
+    · rw [ite_eq_left h3]
+      rw [ite_eq_left h3] at fuel
       exact nextBlock_ends (a := a) (b := b) t hs h0 hc lasting hwhole (goOnCompressed_ends t output m1 hs' hc hold1 room
         status hat h3 lasting.bases lasting.tail (by omega)) fewer fuel
-    · rw [if_neg h3]
-      rw [if_neg h3] at fuel
+    · rw [ite_eq_right h3]
+      rw [ite_eq_right h3] at fuel
       refine nextBlock_ends (a := a) (b := b) t hs h0 hc lasting hwhole (goOnStored_ends t output m1 hc hold1 room
         status hat ?_ (by omega)) fewer fuel
       obtain ⟨i, buf, count, o, mode, left, distance, hk, ho, hb, hpart⟩ := hat
@@ -382,8 +382,8 @@ theorem testBit_tail {input : List UInt8} {i j : Nat} (tail : UInt64) (hj : j < 
   simp only [UInt64.reduceToNat, Nat.reduceMod, Nat.testBit_shiftRight, decide_eq_true hj,
     Bool.true_and]
   by_cases h : j < 56
-  · rw [if_pos h, decide_eq_false (by omega), Bool.false_and, Bool.or_false, Nat.add_comm]
-  · rw [if_neg h, decide_eq_true (by omega), Bool.true_and, byte _ (by omega), Nat.add_comm 8 j]
+  · rw [ite_eq_left h, decide_eq_false (by omega), Bool.false_and, Bool.or_false, Nat.add_comm]
+  · rw [ite_eq_right h, decide_eq_true (by omega), Bool.true_and, byte _ (by omega), Nat.add_comm 8 j]
     cases ht : tail.toNat.testBit (j + 8)
     · rfl
     · exact absurd (high ht) h
@@ -424,9 +424,9 @@ theorem prepare_ends (t : Input n) (m : Mem n c size) :
   have hlast : (if n < 8 then n else 8 : UInt64).toNat = min n.toNat 8 := by
     by_cases h : n < 8
     · have : n.toNat < 8 := h
-      rw [if_pos h]; omega
+      rw [ite_eq_left h]; omega
     · have : ¬ n.toNat < 8 := h
-      rw [if_neg h]; simp only [UInt64.reduceToNat]; omega
+      rw [ite_eq_right h]; simp only [UInt64.reduceToNat]; omega
   unfold prepare
   dsimp only
   obtain ⟨s1, tail⟩ := keepTail_ends t _ m (by omega) hlast

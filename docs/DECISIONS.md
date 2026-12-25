@@ -9,7 +9,7 @@ so. Numbers are never reused.
 |----|----------|----|
 | D1 | The name is Lean-gz: Lean library `LeanGz`, crates `lean-gz-crc32`, `lean-gz-inflate` and `lean-gz`, C symbols `lean_gz_*` | Maintainer |
 | D2 | A decoder only, for one DEFLATE stream or one gzip member at a time | Maintainer |
-| D3 | Cores are written in Lean 4.28.0, compiled to C and linked into Rust, without Lean's runtime | Maintainer |
+| D3 | Cores are written in Lean 4.37.1, compiled to C and linked into Rust, without Lean's runtime | Maintainer |
 | D4 | No third-party code, and nothing from `lean-zip` | Maintainer |
 | D5 | MIT license. The repository was created with the text of GPL-3.0, which this replaces | Maintainer |
 | D6 | What the RFCs leave open is settled in [`FORMAT.md`](FORMAT.md) | Default, within the brief |

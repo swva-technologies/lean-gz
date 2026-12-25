@@ -72,6 +72,27 @@ def isAboutCore (env : Environment) (type : Expr) : Bool :=
     type.getAppArgs.anyM fun a => a.getUsedConstants.anyM (usesCore env)
   (search.run {}).1
 
+/-- Every axiom that some declarations rest on. It reads the proofs themselves, and not the lists of
+axioms that Lean keeps in compiled files. A name that is not in the environment counts as an axiom. -/
+def axiomsOf (env : Environment) (decls : Array Name) : Array Name := Id.run do
+  let mut waiting := decls
+  let mut seen : NameSet := {}
+  let mut found := #[]
+  while !waiting.isEmpty do
+    let decl := waiting.back!
+    waiting := waiting.pop
+    if seen.contains decl then continue
+    seen := seen.insert decl
+    let some info := env.find? decl
+      | found := found.push decl
+        continue
+    if info matches .axiomInfo _ then found := found.push decl
+    waiting := waiting ++ info.type.getUsedConstants
+    if let some value := info.value? (allowOpaque := true) then
+      waiting := waiting ++ value.getUsedConstants
+    if let .inductInfo v := info then waiting := waiting ++ v.ctors
+  return found
+
 run_cmd do
   let env ← getEnv
   let names := env.header.moduleNames
@@ -122,13 +143,12 @@ run_cmd do
     else kept := kept.insert about
   -- One traversal shared by all declarations; only if it meets a forbidden axiom
   -- is each declaration asked on its own, to name the culprits.
-  let (_, found) := ((decls.forM CollectAxioms.collect).run env).run {}
-  let clean := found.axioms.all allowedAxioms.contains
+  let clean := (axiomsOf env decls).all allowedAxioms.contains
   for decl in decls do
     if let some (.axiomInfo _) := env.find? decl then
       violations := violations.push s!"{decl} is an axiom declaration"
     unless clean do
-      for ax in ← collectAxioms decl do
+      for ax in axiomsOf env #[decl] do
         unless allowedAxioms.contains ax do
           violations := violations.push s!"{decl} depends on {ax}"
   if promised.isEmpty then

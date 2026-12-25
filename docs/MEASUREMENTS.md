@@ -16,7 +16,7 @@ budget on the real kernel (decision D24).
   [rpi5_machine](https://github.com/swva-technologies/rpi5_machine) at commit `7128b02` (QEMU
   11.1.1). Every count was the same. That machine is emulated too. CI runs `virt` only.
   Set `LEAN_GZ_PI_QEMU` to that QEMU to run both.
-- **Core.** Compiled by the clang of Lean 4.28.0 with `-O2 -mgeneral-regs-only
+- **Core.** Compiled by the clang of Lean 4.37.1 with `-O2 -mgeneral-regs-only
   -munaligned-access -mtune=cortex-a76`.
 - **Comparison.** The same algorithm with the same state in safe Rust 1.94.1, in
   the files `written*.rs` of

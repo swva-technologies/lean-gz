@@ -50,7 +50,7 @@ theorem Wrote.piece {m m1 m2 : Mem n c w} {k j o b start length : Nat} {byte : N
   before := h'.before.trans h.before
   work := h'.work.trans h.work
   backed first hb := h'.backed first (h.backed first hb)
-  same p hp := by rw [h'.output, if_neg (by omega)]; exact h.same p (by omega)
+  same p hp := by rw [h'.output, ite_eq_right (by omega)]; exact h.same p (by omega)
 
 /-! ## From the input -/
 
@@ -176,7 +176,7 @@ theorem Repeated.piece {m m1 m2 : Mem n c w} {d k j o b start length : Nat} (hd 
       · rfl
     by_cases hp : p < b
     · rw [old p hp, old (p - d) (by omega)]; exact h.bytes p p1 hp
-    · rw [old (p - d) (by omega), h'.output, if_pos (by omega)]
+    · rw [old (p - d) (by omega), h'.output, ite_eq_left (by omega)]
 
 theorem toNat_ofNat_byte (b : UInt8) (k : Nat) :
     UInt8.ofNat (b.toUInt64.toNat / 256 ^ k) = if k = 0 then b else 0 := by
@@ -236,13 +236,14 @@ theorem copyFew_ends (out : Output c) (o distance count : UInt64) (m : Mem n c w
     Repeated m (copyFew out o distance count m hd h0 hc) distance.toNat 0 o.toNat
       (o.toNat + count.toNat) := by
   have es := sub_toNat hd.2
-  have base : Repeated m (m.noteOutput (o - distance) 8 (by
-      simp only [UInt64.reduceToNat]; omega)) distance.toNat 0 o.toNat o.toNat :=
+  have fits : (o - distance).toNat + (8 : UInt64).toNat ≤ c.toNat := by
+    simp only [UInt64.reduceToNat]; omega
+  have base : Repeated m (m.noteOutput (o - distance) 8 fits) distance.toNat 0 o.toNat o.toNat :=
     ⟨⟨Nat.le_refl _, rfl, rfl, fun _ hb => hb.load _ _ (by simp only [UInt64.reduceToNat]; omega),
       fun _ _ => rfl⟩, fun _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩
   unfold copyFew Mem.withOutputWord
   dsimp only
-  generalize hv : Mem.outputWord _ out (o - distance) _ = v
+  generalize hv : (m.noteOutput (o - distance) 8 fits).outputWord out (o - distance) rfl = v
   have byte : ∀ k, k < 8 →
       UInt8.ofNat (v.toNat / 256 ^ k) = m.now.output ((o - distance).toNat + k) :=
     fun k hk => by rw [← hv]; exact outputWord_byte _ _ _ _ hk

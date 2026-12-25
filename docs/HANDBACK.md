@@ -29,7 +29,7 @@ rev = "<commit>"
 
 - The crates use nothing from outside and do not use each other.
 - Their build scripts run Lake, which checks the proofs and then compiles the cores. So a build needs Lean
-  4.28.0 on `PATH`, and the first one takes minutes.
+  4.37.1 on `PATH`, and the first one takes minutes.
 - We built a small loader for `aarch64-unknown-none-softfloat` and a Lean package that uses
   `gunzip_keeps`, each with such a pin and outside this repository.
 - Odo's `scripts/check_dependency_policy.py` lists what may be used, so it needs an entry for Lean-gz.

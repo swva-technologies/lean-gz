@@ -124,6 +124,7 @@ theorem Code.read_word {code : Code} (hf : code.Free) {word : Bits} {s : Nat}
   | cons b word ih =>
     have hm := Code.mem_after.mpr h
     rw [List.cons_append, Code.read]
+    dsimp only
     split
     · next w t he =>
       have h1 := List.mem_of_find?_eq_some he
@@ -134,7 +135,7 @@ theorem Code.read_word {code : Code} (hf : code.Free) {word : Bits} {s : Nat}
       simp only [Prod.mk.injEq] at this
       rw [← this.1, this.2]; rfl
     · next he =>
-      rw [if_neg (by rw [List.isEmpty_iff]; exact List.ne_nil_of_mem hm)]
+      rw [ite_eq_right (by rw [List.isEmpty_iff]; exact List.ne_nil_of_mem hm)]
       refine ih (hf.after b) hm fun e => ?_
       subst e
       have := List.find?_eq_none.mp he _ hm
@@ -150,9 +151,9 @@ theorem Code.read_none {code : Code} (hne : ∀ e ∈ code, e.1 ≠ []) (bits : 
   | nil =>
     constructor
     · rintro ⟨e, he, _⟩
-      rw [Code.read, if_neg (by rw [List.isEmpty_iff]; exact List.ne_nil_of_mem he)]
+      rw [Code.read, ite_eq_right (by rw [List.isEmpty_iff]; exact List.ne_nil_of_mem he)]
     · intro hn
-      rw [Code.read, if_pos]
+      rw [Code.read, ite_eq_left]
       cases code with
       | nil => rfl
       | cons e _ => exact absurd List.nil_prefix (hn e (.head _))
@@ -174,7 +175,7 @@ theorem Code.read_none {code : Code} (hne : ∀ e ∈ code, e.1 ≠ []) (bits : 
       | cons b' w =>
         obtain ⟨rfl, hp'⟩ := List.cons_prefix_cons.mp hp
         have hm := Code.mem_after.mpr he
-        rw [if_neg (by rw [List.isEmpty_iff]; exact List.ne_nil_of_mem hm)]
+        rw [ite_eq_right (by rw [List.isEmpty_iff]; exact List.ne_nil_of_mem hm)]
         exact ih.1 ⟨_, hm, hp'⟩
     · intro hn
       split
@@ -285,15 +286,15 @@ theorem rank_lt (h : lengths.getD s 0 ≠ 0) : rank lengths s < countOf lengths 
   have := take_succ_count (lengths.getD s 0) (lt_of_getD h)
   have : (lengths.take (s + 1)).count (lengths.getD s 0) ≤ lengths.count (lengths.getD s 0) :=
     List.Sublist.count_le _ (List.take_sublist _ _)
-  simp only [if_true] at *
-  rw [countOf, if_neg h, rank]; omega
+  simp only [ite_true] at *
+  rw [countOf, ite_eq_right h, rank]; omega
 
 /-- Of two symbols with words of one length, the later one has the higher rank. -/
 theorem rank_strict (h : lengths.getD s 0 ≠ 0) (e : lengths.getD s 0 = lengths.getD t 0)
     (hst : s < t) : rank lengths s < rank lengths t := by
   have h1 := take_succ_count (lengths.getD s 0) (lt_of_getD h)
   have h2 := take_count_mono (lengths := lengths) (lengths.getD s 0) (Nat.succ_le_of_lt hst)
-  simp only [if_true, Nat.succ_eq_add_one] at h1 h2
+  simp only [ite_true, Nat.succ_eq_add_one] at h1 h2
   rw [rank, rank, ← e]; omega
 
 theorem rank_inj (h : lengths.getD s 0 ≠ 0) (e : lengths.getD s 0 = lengths.getD t 0)
@@ -306,8 +307,8 @@ theorem rank_inj (h : lengths.getD s 0 ≠ 0) (e : lengths.getD s 0 = lengths.ge
 /-- Every rank below the count is some symbol's. -/
 theorem exists_rank {n r : Nat} (hr : r < countOf lengths n) :
     ∃ s, lengths.getD s 0 = n ∧ rank lengths s = r := by
-  have hn : n ≠ 0 := fun e => by rw [countOf, if_pos e] at hr; omega
-  rw [countOf, if_neg hn] at hr
+  have hn : n ≠ 0 := fun e => by rw [countOf, ite_eq_left e] at hr; omega
+  rw [countOf, ite_eq_right hn] at hr
   have : ∀ k, k ≤ lengths.length → r < (lengths.take k).count n →
       ∃ s, lengths.getD s 0 = n ∧ rank lengths s = r := by
     intro k
@@ -373,7 +374,7 @@ theorem firstWord_le_high {bit : Nat → Bool} {n : Nat}
       obtain ⟨s, e, hr⟩ := exists_rank (lengths := lengths) (n := n)
         (r := high bit n - firstWord lengths n) (by omega)
       have hn : n ≠ 0 := fun e0 => by
-        rw [e0, countOf, if_pos rfl] at hlt; rw [e0] at ih; omega
+        rw [e0, countOf, ite_eq_left rfl] at hlt; rw [e0] at ih; omega
       have := h s ⟨by rw [e]; exact hn, by rw [valueOf, e, hr]; omega⟩
       omega
     rw [firstWord, high]; omega
@@ -468,10 +469,11 @@ theorem FewDistances.cases {lengths : List Nat} (h : FewDistances lengths) :
     refine .inr ⟨s, (one s hs).1, fun t ht => ?_⟩
     have r1 := rank_lt hs
     have r2 := rank_lt ht
-    rw [(one s hs).1, countOf, if_neg (by decide), (one s hs).2] at r1
-    rw [(one t ht).1, countOf, if_neg (by decide), (one s hs).2] at r2
+    rw [(one s hs).1, countOf, ite_eq_right (by decide), (one s hs).2] at r1
+    rw [(one t ht).1, countOf, ite_eq_right (by decide), (one s hs).2] at r2
     exact rank_inj ht (by rw [(one t ht).1, (one s hs).1]) (by omega)
 
+set_option maxRecDepth 2000 in
 /-- They can be told from the counts: at most one word, and it takes up half of everything. -/
 theorem fewDistances_iff {lengths : List Nat} (hl : ∀ n ∈ lengths, n ≤ longestWord) :
     FewDistances lengths ↔
@@ -488,7 +490,7 @@ theorem fewDistances_iff {lengths : List Nat} (hl : ∀ n ∈ lengths, n ≤ lon
       · rfl
       · next h0 => exact List.count_eq_zero.mpr fun hm => by have := h n hm; omega
     have one : countOf lengths 1 ≤ 1 := by
-      rw [countOf, if_neg (by decide)]
+      rw [countOf, ite_eq_right (by decide)]
       by_cases hm : 1 ∈ lengths
       · have := h 1 hm; omega
       · rw [List.count_eq_zero.mpr hm]; omega
@@ -507,7 +509,7 @@ theorem fewDistances_iff {lengths : List Nat} (hl : ∀ n ∈ lengths, n ≤ lon
     by_cases h0 : n = 0
     · exact .inl h0
     · have hc : 1 ≤ countOf lengths n := by
-        rw [countOf, if_neg h0]; exact List.count_pos_iff.mpr hm
+        rw [countOf, ite_eq_right h0]; exact List.count_pos_iff.mpr hm
       have hn : n ≤ 15 := hl n hm
       have : n = 1 := by
         have := (by omega : n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 8 ∨ n = 9 ∨
@@ -516,7 +518,7 @@ theorem fewDistances_iff {lengths : List Nat} (hl : ∀ n ∈ lengths, n ≤ lon
           rfl | rfl | rfl <;> omega
       subst this
       refine .inr ⟨rfl, ?_⟩
-      rw [countOf, if_neg h0] at hc
+      rw [countOf, ite_eq_right h0] at hc
       exact Nat.le_antisymm first hc
 
 /-- An acceptable set of lengths asks for no more words than there are. -/
@@ -553,7 +555,7 @@ theorem Right.read {lengths : List Nat} {bits : Bits} {bit : Nat → Bool} {entr
   · have hs' := (same s).mp hs
     have h15 : lengths.getD s 0 ≤ 15 := getD_le hl s
     have h0 := hs.1
-    rw [if_neg (by omega), show (16 * s + lengths.getD s 0) % 16 = lengths.getD s 0 by omega,
+    rw [ite_eq_right (by omega), show (16 * s + lengths.getD s 0) % 16 = lengths.getD s 0 by omega,
       show (16 * s + lengths.getD s 0) / 16 = s by omega]
     split
     · next hlt =>
@@ -578,7 +580,7 @@ theorem Right.read {lengths : List Nat} {bits : Bits} {bit : Nat → Bool} {entr
       obtain ⟨rest, rfl⟩ := hp
       rw [Code.read_word (codeOf_free hl hu) (mem_codeOf.mpr ⟨h0, rfl⟩) (wordOf_ne_nil h0) rest]
       rw [List.drop_left' (by rw [wordOf_eq, wordBits_length])]
-  · rw [if_pos rfl]
+  · rw [ite_eq_left rfl]
     have hn : ∀ s, ¬ StartsWord lengths (padded bits) s := fun s hs => hn s trivial ((same s).mpr hs)
     refine (Code.read_none nonempty bits ?_).2 ?_
     · rintro ⟨w, t⟩ he hp

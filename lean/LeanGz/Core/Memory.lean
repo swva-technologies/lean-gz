@@ -188,7 +188,7 @@ def stored (m : Mem n c w) (i : UInt64) (length : Nat) (byte : Nat → UInt8)
       (m.honest.2 j hj).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩⟩
     by_cases e : i.toNat ≤ p ∧ p < i.toNat + length
     · exact ⟨_, .head _, rfl, rfl, e⟩
-    · simp only [if_neg e] at hp
+    · simp only [ite_eq_right e] at hp
       exact (m.honest.1 p hp).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩
 
 /-- Stores the lowest byte of `v` at byte `i` of the output. -/
@@ -226,7 +226,7 @@ def setWork (m : Mem n c w) (i v : UInt64) (h : i.toNat < w.toNat) : Mem n c w w
       fun j hj => ?_⟩
     by_cases e : j = i.toNat
     · exact ⟨_, .head _, rfl, rfl, 8 * i.toNat, ⟨Nat.le_refl _, by simp only; omega⟩, by omega⟩
-    · simp only [if_neg e] at hj
+    · simp only [ite_eq_right e] at hj
       exact (m.honest.2 j hj).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩
 
 /-- Counts one round. Nothing happens when it runs. -/
