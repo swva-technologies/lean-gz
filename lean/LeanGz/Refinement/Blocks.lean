@@ -138,16 +138,16 @@ structure Lasting (input : List UInt8) (work : Nat → UInt64) : Prop where
   fixed : work 3114 = 1 → HasTables work fixedCodes
 
 theorem Lasting.congr {work work' : Nat → UInt64} (h : Lasting input work)
-    (same : ∀ j, j < 3106 ∨ 3112 < j → work' j = work j) : Lasting input work' where
+    (same : ∀ j, ¬ Scratch j → work' j = work j) : Lasting input work' where
   bases := by
     refine ⟨fun k e he => ?_, fun k e he => ?_⟩
     · have : k < 29 := (List.getElem?_eq_some_iff.mp he).1
-      rw [same _ (by omega)]; exact h.bases.lengths k e he
+      rw [same _ (by unfold Scratch; omega)]; exact h.bases.lengths k e he
     · have : k < 30 := (List.getElem?_eq_some_iff.mp he).1
-      rw [same _ (by omega)]; exact h.bases.distances k e he
-  tail j h1 h2 := by rw [same _ (by omega)]; exact h.tail j h1 h2
-  fixed hf := (h.fixed (by rw [← same _ (by omega)]; exact hf)).congr
-    fun j _ _ _ => same j (by omega)
+      rw [same _ (by unfold Scratch; omega)]; exact h.bases.distances k e he
+  tail j h1 h2 := by rw [same _ (by unfold Scratch; omega)]; exact h.tail j h1 h2
+  fixed hf := (h.fixed (by rw [← same _ (by unfold Scratch; omega)]; exact hf)).congr
+    fun j _ _ _ => same j (by unfold Scratch; omega)
 
 /-- The rounds set aside for building the tables of the fixed codes, while they are not there. -/
 def owed (work : Nat → UInt64) : Nat := if work 3114 = 1 then 0 else 2525
@@ -288,7 +288,7 @@ theorem headerStored_ends (hn : input.length = n.toNat) (hs : n.toNat < 2 ^ 63)
       (same _ (by omega)).trans hlast, ?_, ⟨_, ⟨_, _, _, _, _, _, _, k1, written,
         Buffer.empty (by omega), .inr (.inr ⟨rfl, rfl, by omega, by omega, rfl⟩)⟩, ?_⟩, .inr ⟨k1.mode, ?_⟩⟩⟩
     · omega
-    · exact lasting.congr same
+    · exact lasting.congr fun j hj => same j (by unfold Scratch at hj; omega)
     · rw [show owed (keep m i1 0 0 o 2 length 0).now.work = owed m.now.work by
         unfold owed; rw [same _ (by omega)]]
       omega

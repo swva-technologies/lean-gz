@@ -5,8 +5,7 @@ import LeanGz.Refinement.Memory
 # From one call to every sequence of calls
 
 `Decoder.Keeps` speaks of one call and of many. Here all of it follows from what one call
-does (`OneCall`), given what the work area holds between calls (`State`). Every decoder
-that does not read its output back can use it as it is.
+does (`OneCall`), given what the work area holds between calls (`State`).
 -/
 
 namespace LeanGz
@@ -34,6 +33,10 @@ structure OneCall (r : Result) (state : State) (budget : Budget) (words : Nat)
     budget.perOutput * min limit (capacity - written) + budget.fixed
   /-- It keeps to its memory. -/
   inside : ∀ a ∈ o.accesses, a.Inside input.length capacity words
+  /-- What it read of the output was there before it, or it had written it itself. If there is more,
+  it wrote every byte up to where the next call goes on. -/
+  backed : ∃ total, Backed written total o.accesses.reverse ∧
+    (o.answer.isMore = true → total = written + limit)
 
 section
 variable {d : Decoder} {spec : Nat → List UInt8 → Result} {budget : Budget} {state : State}
@@ -122,25 +125,57 @@ theorem goOn_last (each : EachCall d spec budget state) {input : List UInt8} {ca
       refine ⟨one.answer.trans (Result.upTo_of_le hge ?_), one.output⟩
       rw [List.sum_cons]; omega
 
-/-- Every call of a sequence keeps to its memory. -/
-theorem goOn_inside (each : EachCall d spec budget state) {input : List UInt8} {capacity : Nat}
-    (limits : List Nat) (first : Bool) (used written : Nat) (before : Memory)
+/-- Every call of a sequence keeps to its memory. `before` are the accesses of the calls before them,
+which stored every byte that is out. -/
+theorem goOn_allowed (each : EachCall d spec budget state) {input : List UInt8} {capacity : Nat}
+    (limits : List Nat) (first : Bool) (used written : Nat) (memory : Memory)
     (hf : Fits input capacity limits)
-    (hs : Starts state first input capacity used written before) :
-    ∀ a ∈ (d.goOn first input capacity limits before).flatMap (·.accesses),
-      a.Inside input.length capacity d.workWords := by
-  induction limits generalizing first used written before with
-  | nil => intro a h; cases h
+    (hs : Starts state first input capacity used written memory) (before : List Access)
+    (stored : ∀ p, p < written → ∃ w ∈ before, w.region = .output ∧ w.store ∧ w.Covers p) :
+    ∀ earlier a later,
+      (d.goOn first input capacity limits memory).flatMap (·.accesses) = earlier ++ a :: later →
+      a.Allowed input.length capacity (8 * d.workWords) (before ++ earlier) := by
+  induction limits generalizing first used written memory before with
+  | nil => intro earlier a later e; simp [Decoder.goOn] at e
   | cons limit limits ih =>
-    obtain ⟨used', one⟩ := each first input capacity limit used written before hf.tail.1 hs
-    intro a h
-    rw [Decoder.goOn, List.flatMap_cons, List.mem_append] at h
-    cases h with
-    | inl h => exact one.inside a h
-    | inr h =>
-      split at h
-      · next hm => exact ih false used' _ _ hf.tail.2 (one.goes_on hm) a h
-      · cases h
+    obtain ⟨used', one⟩ := each first input capacity limit used written memory hf.tail.1 hs
+    intro earlier a later e
+    rw [Decoder.goOn, List.flatMap_cons] at e
+    generalize d.call first input capacity limit memory = o at one e
+    obtain ⟨total, backed, full⟩ := one.backed
+    have here : ∀ later', o.accesses = earlier ++ a :: later' →
+        a.Allowed input.length capacity (8 * d.workWords) (before ++ earlier) := fun later' e => by
+      refine (one.inside a (by simp [e])).allowed fun hr hl p hp => ?_
+      rcases backed.loads later'.reverse a earlier.reverse (by simp [e]) hr hl p hp with h | h
+      · exact (stored p h).imp fun _ ⟨hw, h⟩ => ⟨List.mem_append_left _ hw, h⟩
+      · exact h.imp fun _ ⟨hw, h⟩ => ⟨List.mem_append_right _ (List.mem_reverse.mp hw), h⟩
+    rcases List.append_eq_append_iff.mp e with ⟨l, h1, h2⟩ | ⟨l, h1, h2⟩
+    · split at h2
+      · next hm =>
+        rw [h1, ← List.append_assoc]
+        refine ih false used' _ _ hf.tail.2 (one.goes_on hm) _ (fun p hp => ?_) l a later h2
+        by_cases h : p < written
+        · exact (stored p h).imp fun _ ⟨hw, h⟩ => ⟨List.mem_append_left _ hw, h⟩
+        · exact (backed.stores p (by omega) (by rw [full hm]; exact hp)).imp fun _ ⟨hw, h⟩ =>
+            ⟨List.mem_append_right _ (List.mem_reverse.mp hw), h⟩
+      · simp at h2
+    · cases l with
+      | nil =>
+        rw [List.append_nil] at h1
+        split at h2
+        · next hm =>
+          have := ih false used' _ _ hf.tail.2 (one.goes_on hm) (before ++ earlier) (fun p hp => ?_)
+            [] a later h2.symm
+          · simpa using this
+          · by_cases h : p < written
+            · exact (stored p h).imp fun _ ⟨hw, h⟩ => ⟨List.mem_append_left _ hw, h⟩
+            · exact (backed.stores p (by omega) (by rw [full hm]; exact hp)).imp fun _ ⟨hw, h⟩ =>
+                ⟨List.mem_append_right _ (h1 ▸ List.mem_reverse.mp hw), h⟩
+        · simp at h2
+      | cons b l =>
+        simp only [List.cons_append, List.cons.injEq] at h2
+        obtain ⟨rfl, _⟩ := h2
+        exact here l h1
 
 /-- The work of a sequence of calls, each on its own and together. -/
 theorem goOn_rounds (each : EachCall d spec budget state) {input : List UInt8} {capacity : Nat}
@@ -195,11 +230,8 @@ theorem keeps_of_eachCall
   exact input capacity limit before hf := by
     obtain ⟨_, one⟩ := each true input capacity limit 0 0 before hf ⟨rfl, rfl⟩
     exact ⟨by simpa using one.answer, fun w hw => (one.output w hw).1⟩
-  in_bounds input capacity limits before hf := by
-    intro earlier a later e
-    exact (goOn_inside each limits true 0 0 before hf ⟨rfl, rfl⟩ a (by
-      have : a ∈ earlier ++ a :: later := by simp
-      exact e ▸ this)).allowed earlier
+  in_bounds input capacity limits before hf :=
+    goOn_allowed each limits true 0 0 before hf ⟨rfl, rfl⟩ [] fun p h => absurd h (Nat.not_lt_zero p)
   changes_are_stores := honest
   frame input capacity limits before hf o ho w hw :=
     ((goOn_last each limits true 0 0 before o hf ⟨rfl, rfl⟩ ho).2 w hw).2

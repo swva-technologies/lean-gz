@@ -476,13 +476,9 @@ place in the input after them, which it keeps in the work area. -/
   withBits m fun i _ count m =>
   (m.setWork usedAt (i - (count >>> 3)) (by decide)).setWork statusAt 0 (by decide)
 
-/-- One round: what is left of a block, then the header of the next one. -/
-@[inline] def round {rounds stop : UInt64} (t : @& Input n) (out : @& Output c) (m : Mem n c size)
-    (hc : stop.toNat ≤ c.toNat) :
+/-- After a block: the header of the next one, if there was no answer and it was not the last. -/
+@[inline] def nextBlock {rounds : UInt64} (t : @& Input n) (m : Mem n c size) :
     Round n c size (fun _ _ _ _ _ => True) (Mem n c size) rounds :=
-  m.withWork modeAt (by decide) fun mode m =>
-  let m := if mode = 0 then m else if mode = 1 then goOnCompressed t out stop m hc
-    else goOnStored t out stop m hc
   m.withWork statusAt (by decide) fun status m =>
   if status ≠ going then .stop m
   else
@@ -491,6 +487,14 @@ place in the input after them, which it keeps in the work area. -/
     else
       (header t m).withWork statusAt (by decide) fun status m =>
       if status ≠ going then .stop m else .again 0 0 0 0 m trivial
+
+/-- One round: what is left of a block, then the header of the next one. -/
+@[inline] def round {rounds stop : UInt64} (t : @& Input n) (out : @& Output c) (m : Mem n c size)
+    (hc : stop.toNat ≤ c.toNat) :
+    Round n c size (fun _ _ _ _ _ => True) (Mem n c size) rounds :=
+  m.withWork modeAt (by decide) fun mode m =>
+  nextBlock t (if mode = 0 then m else if mode = 1 then goOnCompressed t out stop m hc
+    else goOnStored t out stop m hc)
 
 /-- Decodes until the output holds `stop` bytes and another one is due, or to the end. -/
 @[noinline] def run (t : @& Input n) (out : @& Output c) (stop : UInt64) (m : Mem n c size)
@@ -513,22 +517,25 @@ place in the input after them, which it keeps in the work area. -/
     let extra := (k >>> 1) - 1
     ((((2 + (k &&& 1)) <<< extra) + 1) <<< 4) ||| extra
 
-/-- Gets the work area ready for an input. -/
-@[noinline] def prepare (t : @& Input n) (m : Mem n c size) : Mem n c size :=
-  let last := if n < 8 then n else 8
-  have hl : last.toNat ≤ n.toNat := by
-    simp only [last]; split
-    · exact Nat.le_refl _
-    · next h => exact Nat.le_of_not_lt h
-  have el := sub_toNat hl
-  let m := loop (fun left i _ _ _ => i.toNat + left.toNat = n.toNat) last (n - last) 0 0 0 m
-    (by omega) (fun left i tail _ _ m h0 h =>
+/-- Keeps the last `last` bytes of the input as a word, the first one lowest and zeros below them. -/
+@[inline] def keepTail (t : @& Input n) (last : UInt64) (m : Mem n c size)
+    (hl : last.toNat ≤ n.toNat) : Mem n c size :=
+  loop (fun left i _ _ _ => i.toNat + left.toNat = n.toNat) last (n - last) 0 0 0 m
+    (by have := sub_toNat hl; show (n - last).toNat + last.toNat = n.toNat; omega)
+    (fun left i tail _ _ m h0 h =>
       have e := toNat_pred h0
       m.withByte t i (by omega) fun byte m =>
       .again (i + 1) ((tail >>> 8) ||| (byte <<< 56)) 0 0 m (by
         rw [toNat_add_of_le (z := n) (by simp only [UInt64.reduceToNat]; omega)]
         simp only [UInt64.reduceToNat]; omega))
     fun _ tail _ _ m _ => m.setWork tailAt tail (by decide)
+
+/-- Gets the work area ready for an input. -/
+@[noinline] def prepare (t : @& Input n) (m : Mem n c size) : Mem n c size :=
+  let m := keepTail t (if n < 8 then n else 8) m (by
+    split
+    · exact Nat.le_refl _
+    · next h => exact Nat.le_of_not_lt h)
   let m := store lengthsBase 29 lengthEntry m (by decide)
   let m := store distancesBase 30 distanceEntry m (by decide)
   ((keep m 0 0 0 0 0 0 0).setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)

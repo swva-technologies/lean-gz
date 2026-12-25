@@ -131,7 +131,7 @@ theorem answer_ends (m : Mem n c size) (status : UInt64) :
 /-- What is left of a block, by its kind. `d` is what the specification makes of the whole block. -/
 def Part (input : List UInt8) (capacity : Nat) (work : Nat → UInt64)
     (i count mode left distance : UInt64) (out : Array UInt8) (rest : Bits) (d : Decoded) : Prop :=
-  mode = 0 ∧ d = (out, .ok rest) ∨
+  mode = 0 ∧ left = 0 ∧ distance = 0 ∧ d = (out, .ok rest) ∨
   mode = 1 ∧ (left.toNat = 0 ∨ 1 ≤ distance.toNat ∧ distance.toNat ≤ out.size) ∧
     out.size + left.toNat ≤ capacity ∧
     (∃ codes, HasTables work codes ∧
