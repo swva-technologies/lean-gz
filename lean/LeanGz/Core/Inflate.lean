@@ -540,6 +540,16 @@ place in the input after them, which it keeps in the work area. -/
   let m := store distancesBase 30 distanceEntry m (by decide)
   ((keep m 0 0 0 0 0 0 0).setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)
 
+/-- A call stops inside the output, whatever its limit. -/
+theorem stop_le {limit o : UInt64} (h : o ≤ c) :
+    (o + if limit < c - o then limit else c - o).toNat ≤ c.toNat := by
+  have h : o.toNat ≤ c.toNat := h
+  have ec := sub_toNat h
+  by_cases hl : limit < c - o
+  · have hl' : limit.toNat < (c - o).toNat := hl
+    rw [if_pos hl, toNat_add_of_le (z := c) (by omega)]; omega
+  · rw [if_neg hl, toNat_add_of_le (z := c) (by omega)]; omega
+
 /-- One call. `first` is not 0 for the first call for an input. A later one goes on from
 what the work area holds. It checks that, so that no work area can lead it outside its memory. -/
 @[export lean_gz_inflate] def call (n c first limit : UInt64) (t : Input n) (out : Output c)
@@ -547,14 +557,7 @@ what the work area holds. It checks that, so that no work area can lead it outsi
   let m := if first ≠ 0 then prepare t m else m
   m.withWork writtenAt (by decide) fun o m =>
   if h : o ≤ c then
-    have h : o.toNat ≤ c.toNat := h
-    have ec := sub_toNat h
-    let more := if limit < c - o then limit else c - o
-    have hm : more.toNat ≤ c.toNat - o.toNat := by
-      simp only [more]; split
-      · next hl => exact ec ▸ Nat.le_of_lt hl
-      · exact Nat.le_of_eq ec
-    Mem.after t out (run t out (o + more) m (by rw [toNat_add_of_le (z := c) (by omega)]; omega))
+    Mem.after t out (run t out (o + if limit < c - o then limit else c - o) m (stop_le h))
   else Mem.after t out (answer m 2)
 
 end LeanGz.Core.Inflate
