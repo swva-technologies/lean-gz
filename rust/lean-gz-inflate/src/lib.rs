@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! Decodes a DEFLATE stream of stored blocks, and refuses the two compressed kinds.
+//! Decodes a DEFLATE stream (RFC 1951) into memory that the caller supplies.
 //!
-//! It is the pilot for the inflate decoder, and goes when that is there. The decoder is Lean
-//! code, `LeanGz.Core.Stored`, that `build.rs` compiles and links. It is proved to do what
-//! `LeanGz.Spec.Stored` says, on every input, inside the memory it is given and in a
+//! The decoder is Lean code, `LeanGz.Core.Inflate`, that `build.rs` compiles and links. It is proved
+//! to do what `LeanGz.Spec.Inflate` says, on every input, inside the memory it is given and in a
 //! bounded amount of work. This crate decides nothing: it hands memory to the decoder and gives
 //! its answer a type.
 //!
-//! On AArch64 the decoder loads and stores eight bytes at any address. So its memory must be
+//! On AArch64 the decoder loads and stores several bytes at any address. So its memory must be
 //! normal memory, and the MMU must be on.
 
 #![no_std]
@@ -18,19 +17,27 @@ mod linked {
     include!(concat!(env!("OUT_DIR"), "/calls.rs"));
 }
 
-/// How many 64-bit words the decoder works in.
-pub const WORK_WORDS: usize = 5;
+/// How many 64-bit words the decoder works in: 24,960 bytes.
+pub const WORK_WORDS: usize = 3120;
+/// Where the decoder leaves its answer.
+const ANSWER: usize = 3104;
 
 /// Why an input is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// It ends before the format says it may.
     Truncated,
-    /// A block is not a stored one.
+    /// A block has the type that the format reserves.
     BadBlockType,
     /// A stored block's length and the complement of it disagree.
     BadStoredLength,
-    /// The next block does not fit in the output.
+    /// Code lengths make no acceptable set of codes.
+    BadCodeLengths,
+    /// Bits are no code word, or a symbol has no meaning.
+    BadSymbol,
+    /// A match starts before the first byte of the output.
+    DistanceTooFar,
+    /// The next bytes do not fit in the output.
     OutputFull,
 }
 
@@ -88,7 +95,7 @@ impl<'a> Decoder<'a> {
         // output and the work area to itself, and the input does not change. The decoder is
         // proved to stay inside them, and keeps no pointer.
         unsafe {
-            linked::lean_gz_stored(
+            linked::lean_gz_inflate(
                 self.input.len() as u64,
                 self.output.len() as u64,
                 first,
@@ -98,12 +105,20 @@ impl<'a> Decoder<'a> {
                 self.work.as_mut_ptr(),
             )
         };
-        let [status, consumed, written, ..] = *self.work;
+        let (_, answer) = self.work.split_at(ANSWER);
+        let (status, consumed, written) = match answer {
+            [status, consumed, written, ..] => (*status, *consumed, *written),
+            // Not so: the work area is longer.
+            _ => (2, 0, 0),
+        };
         let answer = match status {
             0 => Answer::Done { consumed, written },
             1 => Answer::More { written },
             4 => Answer::Refused(Refusal::BadBlockType),
             5 => Answer::Refused(Refusal::BadStoredLength),
+            6 => Answer::Refused(Refusal::BadCodeLengths),
+            7 => Answer::Refused(Refusal::BadSymbol),
+            8 => Answer::Refused(Refusal::DistanceTooFar),
             9 => Answer::Refused(Refusal::OutputFull),
             // The decoder answers nothing else. If it did, refusing would be right.
             _ => Answer::Refused(Refusal::Truncated),

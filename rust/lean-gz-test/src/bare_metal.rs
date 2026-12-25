@@ -7,6 +7,7 @@
 #![allow(unsafe_code)]
 
 use core::arch::{asm, global_asm};
+use core::ffi::CStr;
 use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 
@@ -75,9 +76,9 @@ extern "C" fn run() -> ! {
 struct Regions(core::cell::UnsafeCell<([u8; INPUT], [u8; OUTPUT])>);
 
 /// Bytes of input for measuring.
-pub(crate) const INPUT: usize = 3 << 20;
+pub(crate) const INPUT: usize = 32 << 20;
 /// Bytes of output for measuring.
-pub(crate) const OUTPUT: usize = 1 << 20;
+pub(crate) const OUTPUT: usize = 64 << 20;
 
 // SAFETY: the program has one thread.
 unsafe impl Sync for Regions {}
@@ -174,17 +175,52 @@ fn stop(code: u64) -> ! {
     }
 }
 
-/// Makes a semihosting call that only reads its argument.
-fn semihost(operation: u64, argument: *const u64) {
-    // SAFETY: both callers pass a pointer to live data of the size their operation reads.
+/// A file on the host, open for reading.
+pub(crate) struct File(u64);
+
+impl File {
+    /// Opens a file in the directory that the emulator runs in.
+    pub(crate) fn open(name: &CStr) -> Option<Self> {
+        /// `SYS_OPEN`: the name, how to open it, and the length of the name.
+        const OPEN: u64 = 1;
+        /// To read bytes.
+        const READ_BYTES: u64 = 1;
+        let argument = [
+            name.as_ptr().expose_provenance() as u64,
+            READ_BYTES,
+            name.count_bytes() as u64,
+        ];
+        let handle = semihost(OPEN, argument.as_ptr());
+        (handle != u64::MAX).then_some(Self(handle))
+    }
+
+    /// Fills `to` with the next bytes. `None` if there are not so many.
+    pub(crate) fn read(&mut self, to: &mut [u8]) -> Option<()> {
+        /// `SYS_READ`: the file, where to, and how many bytes. It says how many it did not read.
+        const READ: u64 = 6;
+        let argument = [
+            self.0,
+            to.as_mut_ptr().expose_provenance() as u64,
+            to.len() as u64,
+        ];
+        (semihost(READ, argument.as_ptr()) == 0).then_some(())
+    }
+}
+
+/// Makes a semihosting call, and gives its answer.
+fn semihost(operation: u64, argument: *const u64) -> u64 {
+    let answer;
+    // SAFETY: every caller passes a pointer to live data of the size that its operation reads. Only
+    // `File::read` names memory to write to, which it has to itself.
     unsafe {
         asm!(
             "hlt #0xf000",
-            inout("x0") operation => _,
+            inout("x0") operation => answer,
             in("x1") argument,
-            options(nostack, readonly),
+            options(nostack),
         );
     }
+    answer
 }
 
 #[panic_handler]

@@ -28,30 +28,39 @@ structure Step (m m' : Mem n c w) (k : Nat) (changed : Nat → Prop) : Prop wher
   output : m'.now.output = m.now.output
   /-- So are the other words. -/
   same : ∀ j, ¬ changed j → m'.now.work j = m.now.work j
+  /-- Nothing was read back from the output that was not there. -/
+  backed : ∀ first o, Backed first o m.log → Backed first o m'.log
 
 namespace Step
 
 variable {m m' m'' : Mem n c w} {k k' : Nat} {s s' : Nat → Prop}
 
-theorem refl : Step m m 0 s := ⟨rfl, rfl, rfl, fun _ _ => rfl⟩
+theorem refl : Step m m 0 s := ⟨rfl, rfl, rfl, fun _ _ => rfl, fun _ _ h => h⟩
 
 theorem mono (h : Step m m' k s) (hs : ∀ j, s j → s' j) : Step m m' k s' :=
-  ⟨h.rounds, h.before, h.output, fun j hj => h.same j fun hs' => hj (hs j hs')⟩
+  ⟨h.rounds, h.before, h.output, fun j hj => h.same j fun hs' => hj (hs j hs'),
+    h.backed⟩
 
 theorem trans (h : Step m m' k s) (h' : Step m' m'' k' s) : Step m m'' (k + k') s :=
   ⟨by rw [h'.rounds, h.rounds, Nat.add_assoc], h'.before.trans h.before, h'.output.trans h.output,
-    fun j hj => (h'.same j hj).trans (h.same j hj)⟩
+    fun j hj => (h'.same j hj).trans (h.same j hj),
+    fun _ _ hb => h'.backed _ _ (h.backed _ _ hb)⟩
 
 theorem tick (h : Step m m' k s) : Step m m'.tick (k + 1) s :=
-  ⟨by rw [Mem.rounds_tick, h.rounds, Nat.add_assoc], h.before, h.output, h.same⟩
+  ⟨by rw [Mem.rounds_tick, h.rounds, Nat.add_assoc], h.before, h.output, h.same, h.backed⟩
 
 theorem note (h : Step m m' k s) (i : UInt64) (hi) : Step m (m'.noteWork i hi) k s :=
-  ⟨h.rounds, h.before, h.output, h.same⟩
+  ⟨h.rounds, h.before, h.output, h.same, fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
+
+theorem input (h : Step m m' k s) (i length : UInt64) (hi) :
+    Step m (m'.noteInput i length hi) k s :=
+  ⟨h.rounds, h.before, h.output, h.same, fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
 
 theorem set (h : Step m m' k s) (i v : UInt64) (hi) (hs : s i.toNat) :
     Step m (m'.setWork i v hi) k s :=
   ⟨h.rounds, h.before, h.output, fun j hj => by
-    rw [Mem.work_setWork, if_neg fun e => hj (by rw [e]; exact hs)]; exact h.same j hj⟩
+    rw [Mem.work_setWork, if_neg fun e => hj (by rw [e]; exact hs)]; exact h.same j hj,
+    fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
 
 theorem cast (h : Step m m' k s) (e : k = k') : Step m m' k' s := e ▸ h
 

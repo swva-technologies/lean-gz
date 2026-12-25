@@ -149,7 +149,7 @@ theorem read_ends {α : Type} {lengths : List Nat} (mask bits : UInt64) (m : Mem
       · exact t1 s ((placeIn_lt_iff hs.1 _).mpr (by omega)) ((hsame s hle).mpr hs)
     obtain ⟨r1, k, hk, r2⟩ := readLong_ends bits
       (m.noteWork (main + (bits &&& mask)) (by rw [ha]; omega)) h hl hu hlen hb short
-    exact ⟨_, _, k, rfl, r1, hk, ⟨r2.rounds, r2.before, r2.output, r2.same⟩⟩
+    exact ⟨_, _, k, rfl, r1, hk, (((Step.refl.note _ _).trans r2).cast (Nat.zero_add _)).note _ _⟩
   · rw [if_pos h0]
     refine ⟨_, _, 0, rfl, ?_, Nat.zero_le _, Step.refl.note _ _⟩
     rcases ht with ⟨t, t1, t2, t3⟩ | ⟨t1, _⟩
@@ -157,17 +157,26 @@ theorem read_ends {α : Type} {lengths : List Nat} (mask bits : UInt64) (m : Mem
       exact .inl ⟨t, trivial, (hsame t (by omega)).mp t2, t3⟩
     · exact absurd (UInt64.toNat_inj.mp t1) h0
 
+/-- Where `read` goes on does not change what it goes on with. -/
+theorem read_next {α : Type} (mask bits : UInt64) (m : Mem n c w) (h : Room w main aux p slots)
+    (hmask) (next : UInt64 → Mem n c w → α) : read mask bits m h hmask next =
+      next (read mask bits m h hmask Prod.mk).1 (read mask bits m h hmask Prod.mk).2 := by
+  unfold read
+  simp only [Mem.withWork_eq]
+  split <;> rfl
+
 /-- **A symbol.** `bits` holds the next 15 bits of `rest`, with zeros after its end. With the tables of
 an acceptable code, what `read` goes on with says what the specification reads: 0 for no word, and
 otherwise 16 times the symbol, plus the length of its word. It takes at most `15 - p` rounds, and the
 tables stay good. -/
-theorem read_spec {α : Type} {lengths : List Nat} (mask bits : UInt64) (rest : Bits)
-    (m : Mem n c w) (h : Room w main aux p slots) (hmask) (next : UInt64 → Mem n c w → α)
+theorem read_spec {lengths : List Nat} (mask bits : UInt64) (rest : Bits)
+    (m : Mem n c w) (h : Room w main aux p slots) (hmask)
     (hl : ∀ x ∈ lengths, x ≤ longestWord) (ok : Complete lengths ∨ FewDistances lengths)
     (hlen : lengths.length ≤ slots.toNat)
     (hb : Built m.now.work main.toNat aux.toNat p.toNat lengths)
     (hbits : ∀ i, i < 15 → bits.toNat.testBit i = padded rest i) :
-    ∃ entry m' k, read mask bits m h hmask next = next entry m' ∧
+    ∃ entry m' k, (∀ {α : Type} (next : UInt64 → Mem n c w → α),
+        read mask bits m h hmask next = next entry m') ∧
       (codeOf lengths).read rest =
         (if entry.toNat = 0 then .error .badSymbol
         else if rest.length < entry.toNat % 16 then .error .truncated
@@ -175,10 +184,11 @@ theorem read_spec {α : Type} {lengths : List Nat} (mask bits : UInt64) (rest : 
       Built m'.now.work main.toNat aux.toNat p.toNat lengths ∧
       k ≤ 15 - p.toNat ∧ Step m m' k (· = aux.toNat) := by
   obtain ⟨entry, m', k, e, hr, hk, hst⟩ :=
-    read_ends mask bits m h hmask next hl (used_le hl ok) hlen hb
+    read_ends mask bits m h hmask Prod.mk hl (used_le hl ok) hlen hb
   have hap := h.apart
-  exact ⟨entry, m', k, e, hr.read hl ok hbits, hb.congr hlen
+  refine ⟨entry, m', k, fun next => ?_, hr.read hl ok hbits, hb.congr hlen
     (fun j _ _ => hst.same j (by omega)) (fun j _ _ => hst.same j (by omega)), hk, hst⟩
+  rw [read_next, e]
 
 /-! ## The tables of a block -/
 
@@ -219,7 +229,7 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
       rw [if_neg h4]
       obtain ⟨v1, b1, k1, hk1, st1⟩ := build_ends lengthsAt count
         (m.noteWork (lengthsAt + 256) (by decide)) literals (by
-          show 2720 + count.toNat ≤ 3040; omega) (.inr (by decide)) h1 (by decide)
+          show 2720 + count.toNat ≤ 3120; omega) (.inr (by decide)) h1 (by decide)
       rw [r2048] at v1 b1
       generalize build lengthsAt count (m.noteWork (lengthsAt + 256) _) literals _ = m1 at v1 b1 st1 ⊢
       have s1 : Step m m1 k1 (· < 2720) :=
@@ -234,10 +244,10 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
         have hc := judged_one.mp h5
         have b1 := b1 (by rw [h5]; decide)
         have hfirst : (lengthsAt + count).toNat = 2720 + count.toNat :=
-          toNat_add_of_le (z := size) (by show 2720 + count.toNat ≤ 3040; omega)
+          toNat_add_of_le (z := size) (by show 2720 + count.toNat ≤ 3120; omega)
         obtain ⟨v2, b2, k2, hk2, st2⟩ := build_ends (lengthsAt + count) count'
           (m1.noteWork 2048 (by decide)) distances (by
-            rw [hfirst]; show 2720 + count.toNat + count'.toNat ≤ 3040; omega)
+            rw [hfirst]; show 2720 + count.toNat + count'.toNat ≤ 3120; omega)
           (.inr (by rw [hfirst]; show 2640 + 48 + 32 ≤ _; omega)) h2 (by decide)
         rw [r2640] at v2 b2
         generalize build (lengthsAt + count) count' (m1.noteWork 2048 _) distances _ = m2
@@ -271,46 +281,30 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
     have : ¬ 256 < count.toNat := fun h => h3 (UInt64.lt_iff_toNat_lt.mpr h)
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by rw [lengthsIn_length]; omega)]; rfl
 
-/-- The call that a block's code lengths go to does what `buildBlock_ends` says. -/
-theorem buildCall_ends (count count' : UInt64) (m : Mem 0 0 size) (h1 : count.toNat ≤ 288)
-    (h2 : count'.toNat ≤ 32) :
-    let literals := lengthsIn m.now.work 2720 count.toNat
-    let distances := lengthsIn m.now.work (2720 + count.toNat) count'.toNat
-    let r := buildCall count count' m
-    (r.value = 1 ∧ codesOf literals distances = .ok ⟨codeOf literals, codeOf distances⟩ ∧
-        Built r.mem.now.work 0 2048 11 literals ∧ Built r.mem.now.work 2384 2640 8 distances ∨
-      r.value = 0 ∧ codesOf literals distances = .error .badCodeLengths) ∧
-    ∃ k, k ≤ 3 * (count.toNat + count'.toNat) + 1244 ∧ Step m r.mem k (· < 2720) := by
-  obtain ⟨v, m', k, e, h, hk, hst⟩ := buildBlock_ends count count' m (fun v m => m.reply v) h1 h2
-  intro _ _ r
-  have e : r = m'.reply v := e
-  rw [e]
-  exact ⟨h, k, hk, hst⟩
-
 /-- The code for the code lengths is accepted exactly if it is complete, as `readLengthCode` does. -/
-theorem buildLengthsCall_ends (m : Mem 0 0 size) :
+theorem buildLengths_ends {α : Type} (m : Mem n c size) (next : UInt64 → Mem n c size → α) :
     let lengths := lengthsIn m.now.work 2720 19
-    let r := buildLengthsCall m
-    (r.value = 1 ∧ Complete lengths ∧ Built r.mem.now.work 2384 2640 7 lengths ∨
-      r.value = 0 ∧ ¬ Complete lengths) ∧
-    ∃ k, k ≤ 167 ∧ Step m r.mem k (· < 2720) := by
+    ∃ v m' k, buildLengths m next = next v m' ∧
+      (v = 1 ∧ Complete lengths ∧ Built m'.now.work 2384 2640 7 lengths ∨
+        v = 0 ∧ ¬ Complete lengths) ∧
+      k ≤ 167 ∧ Step m m' k (· < 2720) := by
   obtain ⟨v1, b1, k1, hk1, st1⟩ := build_ends lengthsAt 19 m lengths (by decide) (.inr (by decide))
     (by decide) (by decide)
-  intro len r
-  have hr : r = (if (build lengthsAt 19 m lengths (by decide)).now.work 2640 = 1
-      then ((build lengthsAt 19 m lengths (by decide)).noteWork 2640 (by decide)).reply 1
-      else ((build lengthsAt 19 m lengths (by decide)).noteWork 2640 (by decide)).reply 0) := rfl
-  generalize build lengthsAt 19 m lengths _ = m1 at v1 b1 st1 hr
+  intro len
+  unfold buildLengths
+  simp only [Mem.withWork_eq]
+  generalize build lengthsAt 19 m lengths _ = m1 at v1 b1 st1 ⊢
   change m1.now.work 2640 = judged len at v1
   change judged len ≠ 0 → Built m1.now.work 2384 2640 7 len at b1
   have s1 : Step m m1 k1 (· < 2720) := st1.mono fun j hj => by
     simp only [UInt64.reduceToNat] at hj; omega
-  rw [hr, v1]
+  rw [show (2640 : UInt64).toNat = 2640 from rfl, v1]
   by_cases h : judged len = 1
   · rw [if_pos h]
-    exact ⟨.inl ⟨rfl, judged_one.mp h, b1 (by rw [h]; decide)⟩, k1, hk1,
+    exact ⟨_, _, k1, rfl, .inl ⟨rfl, judged_one.mp h, b1 (by rw [h]; decide)⟩, hk1,
       s1.note 2640 (by decide)⟩
   · rw [if_neg h]
-    exact ⟨.inr ⟨rfl, fun hc => h (judged_one.mpr hc)⟩, k1, hk1, s1.note 2640 (by decide)⟩
+    exact ⟨_, _, k1, rfl, .inr ⟨rfl, fun hc => h (judged_one.mpr hc)⟩, hk1,
+      s1.note 2640 (by decide)⟩
 
 end LeanGz.Core.Codes

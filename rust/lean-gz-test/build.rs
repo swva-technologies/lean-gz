@@ -12,7 +12,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let here = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
     let root = here.join("../..").canonicalize()?;
     let out = PathBuf::from(env::var("OUT_DIR")?);
-    let generator = here.join("Vectors.lean");
+    let generator = root.join("lean/Vectors.lean");
     let script = here.join("image.ld");
     for input in [
         &root.join("lean/LeanGz/Spec"),
@@ -22,10 +22,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     ] {
         println!("cargo::rerun-if-changed={}", input.display());
     }
-    lake(&root, &["build", "LeanGz.Promises"])?;
-    let generator = generator.to_str().ok_or("the path is not UTF-8")?;
-    for core in ["stored", "crc32", "codes"] {
-        let vectors = lake(&root, &["env", "lean", "--run", generator, core])?;
+    lake(&root, &["build", "vectors"])?;
+    for core in ["inflate", "crc32"] {
+        let vectors = lake(&root, &["exe", "vectors", core])?;
         fs::write(out.join(format!("{core}.vectors")), vectors)?;
     }
     if env::var("CARGO_CFG_TARGET_OS")? == "none" {

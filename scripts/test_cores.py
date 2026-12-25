@@ -13,8 +13,10 @@ https://github.com/swva-technologies/rpi5_machine, it runs on that board too.
 import os
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
+from inputs import write
 from rust_tools import build
 
 UNALIGNED = "-C target-feature=-strict-align"
@@ -22,18 +24,17 @@ VIRT = ["qemu-system-aarch64", "-M", "virt", "-cpu", "cortex-a76", "-m", "256M"]
 # With `-icount`, the counts of instructions are exact.
 OPTIONS = ["-smp", "1", "-icount", "shift=0", "-nodefaults", "-nographic",
            "-semihosting-config", "enable=on,target=native", "-kernel"]
-WANTED = ["compiled from Lean: 11010 answers agree", "written in Rust: 11010 answers agree",
-          "library copy: 11010 answers agree", "empty blocks",
-          "CRC-32, compiled from Lean: 4992 answers agree", "CRC-32, written in Rust: 4992 answers agree",
-          "code tables, compiled from Lean: 7372 answers agree",
-          "code tables, written in Rust: 7372 answers agree", "CRC-32 of no bytes", "code tables, 1,024 distances", "exit 0"]
+WANTED = ["inflate, compiled from Lean: 24145 answers agree", "inflate, written in Rust: 24145 answers agree",
+          "the same, each after an empty fixed one: ", "CRC-32, compiled from Lean: 4992 answers agree",
+          "CRC-32, written in Rust: 4992 answers agree", "CRC-32 of no bytes", "exit 0"]
 
 
-def emulate(machine, directory, flags, features=()):
-    """What the test program prints on a machine, and its exit code."""
+def emulate(inputs, machine, directory, flags, features=()):
+    """What the test program prints on a machine, and its exit code. It reads its inputs from the
+    directory that it runs in."""
     program = build(directory, "-p", "lean-gz-test", *features, flags=flags) / "lean-gz-test"
     done = subprocess.run([*machine, *OPTIONS, str(program)],
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, timeout=300, cwd=inputs)
     return f"{done.stdout}{done.stderr}exit {done.returncode}\n"
 
 
@@ -44,8 +45,9 @@ def main():
         runs.append(("Raspberry Pi 5, Rust with unaligned loads", [pi, "-M", "raspi5b", "-m", "2G"],
                      "pi", UNALIGNED, ("--features", "raspberry-pi")))
     failed = 0
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for (name, *_), said in zip(runs, pool.map(lambda r: emulate(*r[1:]), runs)):
+    with tempfile.TemporaryDirectory() as inputs, ThreadPoolExecutor(max_workers=3) as pool:
+        write(f"{inputs}/inputs")
+        for (name, *_), said in zip(runs, pool.map(lambda r: emulate(inputs, *r[1:]), runs)):
             missing = [text for text in WANTED if text not in said]
             failed += bool(missing)
             print(f"FAILED  {name}: no {missing} in:\n{said}" if missing else f"ok      {name}")

@@ -20,3 +20,9 @@ leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsErro
 name = "answers"
 root = "Answers"
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }
+
+# Prints the specification's answers for the test program, `rust/lean-gz-test`.
+[[lean_exe]]
+name = "vectors"
+root = "Vectors"
+leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, warningAsError = true, linter.missingDocs = true }

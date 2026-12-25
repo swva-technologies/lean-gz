@@ -7,6 +7,7 @@ mod core;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     core::Core {
         module: "Crc32",
+        with: &[],
         calls: &[
             (
                 "lean_gz_crc32_prepare",

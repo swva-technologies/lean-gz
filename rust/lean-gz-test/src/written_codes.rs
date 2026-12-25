@@ -2,7 +2,7 @@
 //! The same code tables written directly in safe Rust, with the same algorithm and the same layout,
 //! for comparing instruction counts. Nothing else may use it.
 
-use lean_gz_codes::{Symbol, WORK_WORDS};
+use lean_gz_inflate::WORK_WORDS;
 
 /// Where the words for distances begin.
 const SECOND: usize = 2384;
@@ -130,20 +130,60 @@ impl<'a> Tables<'a> {
     }
 }
 
-/// Reads one symbol with the tables in `words`, whose main one has `SIZE` words.
-fn read<const SIZE: usize>(words: &[u64], bits: u64) -> Option<Symbol> {
-    let (main, rest) = words.split_first_chunk::<SIZE>()?;
-    let mut entry = *main.get(index(bits) & SIZE.wrapping_sub(1))?;
-    if entry == 0 {
-        entry = read_long(rest, SIZE.trailing_zeros(), bits)?;
+/// What the tables say of some bits: 16 times a symbol, plus the length of its word.
+#[derive(Clone, Copy)]
+pub(crate) struct Entry(u64);
+
+impl Entry {
+    /// How many bits the word has.
+    #[inline(always)]
+    pub(crate) fn bits(self) -> u32 {
+        (self.0 & 15) as u32
     }
-    (entry != 0).then_some(Symbol {
-        symbol: entry >> 4,
-        length: entry & 15,
-    })
+
+    /// The symbol.
+    #[inline(always)]
+    pub(crate) fn symbol(self) -> usize {
+        (self.0 >> 4) as usize
+    }
+
+    /// The byte that it stands for, if it does.
+    #[inline(always)]
+    pub(crate) fn literal(self) -> Option<u8> {
+        let [byte, ..] = (self.0 >> 4).to_le_bytes();
+        (self.0 < 4096).then_some(byte)
+    }
+}
+
+/// The tables of a code whose main one has `SIZE` words, to read with.
+#[derive(Clone, Copy)]
+pub(crate) struct Code<'a, const SIZE: usize> {
+    main: &'a [u64; SIZE],
+    rest: &'a [u64],
+}
+
+impl<'a, const SIZE: usize> Code<'a, SIZE> {
+    /// Finds them at the front of `words`.
+    pub(crate) fn new(words: &'a [u64]) -> Option<Self> {
+        let (main, rest) = words.split_first_chunk()?;
+        Some(Self { main, rest })
+    }
+
+    /// Reads the symbol whose word starts some bits.
+    #[inline(always)]
+    pub(crate) fn read(&self, bits: u64) -> Option<Entry> {
+        let entry = *self.main.get(index(bits) & SIZE.wrapping_sub(1))?;
+        if entry != 0 {
+            return Some(Entry(entry));
+        }
+        read_long(self.rest, SIZE.trailing_zeros(), bits)
+            .filter(|entry| *entry != 0)
+            .map(Entry)
+    }
 }
 
 /// Finds a word of more than `least` bits.
+#[inline(never)]
 fn read_long(rest: &[u64], least: u32, bits: u64) -> Option<u64> {
     let (limits, rest) = rest.split_first_chunk::<16>()?;
     let (shifts, rest) = rest.split_first_chunk::<16>()?;
@@ -159,90 +199,51 @@ fn read_long(rest: &[u64], least: u32, bits: u64) -> Option<u64> {
     None
 }
 
-/// Puts code lengths where they are read.
-fn put<'a>(work: &mut [u64; WORK_WORDS], lengths: impl Iterator<Item = &'a u8>) {
-    for (word, length) in work.iter_mut().skip(LENGTHS).zip(lengths) {
-        *word = u64::from(*length);
-    }
+/// Where the code lengths are read.
+pub(crate) fn lengths(work: &mut [u64; WORK_WORDS]) -> Option<&mut [u64; 320]> {
+    work.get_mut(LENGTHS..)?.first_chunk_mut()
 }
 
-/// The tables of a block's two codes, like the linked core's face.
-pub(crate) struct Block<'a>(&'a mut [u64; WORK_WORDS]);
-
-impl<'a> Block<'a> {
-    /// Builds the tables.
-    #[inline(never)]
-    pub(crate) fn build(
-        work: &'a mut [u64; WORK_WORDS],
-        literals: &[u8],
-        distances: &[u8],
-    ) -> Option<Self> {
-        if !(257..=288).contains(&literals.len()) || distances.len() > 32 {
-            return None;
-        }
-        put(work, literals.iter().chain(distances));
-        let (tables, lengths) = work.split_at_mut_checked(LENGTHS)?;
-        let (first, second) = tables.split_at_mut_checked(SECOND)?;
-        let (literals, rest) = lengths.split_at_checked(literals.len())?;
-        let distances = rest.get(..distances.len())?;
-        if literals.get(256)? & 15 == 0
-            || Tables::new(first, 2048)?.build(literals) != 1
-            || Tables::new(second, 256)?.build(distances) == 0
-        {
-            return None;
-        }
-        Some(Self(work))
-    }
-
-    /// Reads a literal, a length or the end of the block.
-    #[inline(never)]
-    pub(crate) fn literal(&mut self, bits: u64) -> Option<Symbol> {
-        read::<2048>(self.0.get(..SECOND)?, bits)
-    }
-
-    /// Reads a distance.
-    #[inline(never)]
-    pub(crate) fn distance(&mut self, bits: u64) -> Option<Symbol> {
-        read::<256>(self.0.get(SECOND..LENGTHS)?, bits)
-    }
-}
-
-/// The tables of the code in which code lengths are written.
-pub(crate) struct Lengths<'a>(&'a mut [u64; WORK_WORDS]);
-
-impl<'a> Lengths<'a> {
-    /// Builds the tables.
-    #[inline(never)]
-    pub(crate) fn build(work: &'a mut [u64; WORK_WORDS], lengths: &[u8; 19]) -> Option<Self> {
-        put(work, lengths.iter());
-        let (tables, lengths) = work.split_at_mut_checked(LENGTHS)?;
-        // The rest begins where it does for distances.
-        let (main, rest) = tables.get_mut(SECOND..)?.split_at_mut_checked(256)?;
-        let (limits, rest) = rest.split_first_chunk_mut()?;
-        let (shifts, rest) = rest.split_first_chunk_mut()?;
-        let (places, order) = rest.split_first_chunk_mut()?;
-        let main = main.get_mut(..128)?;
-        let mut tables = Tables {
-            main,
-            limits,
-            shifts,
-            places,
-            order,
+/// Builds the tables of the fixed codes.
+#[inline(never)]
+pub(crate) fn fixed(work: &mut [u64; WORK_WORDS]) -> Option<()> {
+    for (symbol, length) in lengths(work)?.iter_mut().enumerate() {
+        *length = match symbol {
+            0..144 | 280..288 => 8,
+            144..256 => 9,
+            256..280 => 7,
+            _ => 5,
         };
-        (tables.build(lengths.get(..19)?) == 1).then_some(Self(work))
     }
+    build(work, 288, 32)
+}
 
-    /// Reads a code length.
-    #[inline(never)]
-    pub(crate) fn length(&mut self, bits: u64) -> Option<Symbol> {
-        // Its words have 7 bits at most, so all are in the main table.
-        let entry = *self
-            .0
-            .get(SECOND.wrapping_add(index(bits) & 127))
-            .filter(|entry| **entry != 0)?;
-        Some(Symbol {
-            symbol: entry >> 4,
-            length: entry & 15,
-        })
-    }
+/// Builds the tables of a block's two codes from the lengths, or refuses them.
+#[inline(never)]
+pub(crate) fn build(work: &mut [u64; WORK_WORDS], literals: usize, distances: usize) -> Option<()> {
+    let (tables, lengths) = work.split_at_mut_checked(LENGTHS)?;
+    let (first, second) = tables.split_at_mut_checked(SECOND)?;
+    let (literals, rest) = lengths.split_at_checked(literals)?;
+    let distances = rest.get(..distances)?;
+    (literals.get(256)? & 15 != 0
+        && Tables::new(first, 2048)?.build(literals) == 1
+        && Tables::new(second, 256)?.build(distances) != 0)
+        .then_some(())
+}
+
+/// The tables for code lengths: the main one has 128 words, and the rest begins where it does for
+/// distances.
+#[inline(never)]
+pub(crate) fn build_lengths(work: &mut [u64; WORK_WORDS]) -> Option<()> {
+    let (tables, lengths) = work.split_at_mut_checked(LENGTHS)?;
+    let mut tables = Tables::new(tables.get_mut(SECOND..)?, 256)?;
+    tables.main = tables.main.get_mut(..128)?;
+    (tables.build(lengths.get(..19)?) == 1).then_some(())
+}
+
+/// The code for code lengths, to read with, and where the lengths go. Its words have 7 bits at most,
+/// so all are in the main table.
+pub(crate) fn length_code(work: &mut [u64; WORK_WORDS]) -> Option<(Code<'_, 128>, &mut [u64])> {
+    let (tables, lengths) = work.split_at_mut_checked(LENGTHS)?;
+    Some((Code::new(tables.get(SECOND..)?)?, lengths))
 }

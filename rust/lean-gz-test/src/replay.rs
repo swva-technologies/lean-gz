@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: MIT
-//! Replays the vectors that `Vectors.lean` prints for stored blocks: streams, corrupted ones, and the
+//! Replays the vectors that `Vectors.lean` prints for inflate: streams, corrupted ones, and the
 //! specification's answers. Guard bytes around both memories show a store outside them.
 
 use core::fmt;
 use core::str::SplitAsciiWhitespace;
 
-use lean_gz_stored::{Answer, Refusal, WORK_WORDS};
+use lean_gz_inflate::{Answer, Refusal, WORK_WORDS};
 
 use crate::{Calls, Decoder};
 
 /// The vectors, as words with white space between them.
-const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/stored.vectors"));
+const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/inflate.vectors"));
 /// The fewest answers that must be compared.
-const FEWEST: usize = 8000;
+const FEWEST: usize = 7000;
 /// The longest input or output, with its guards.
-pub(crate) const BYTES: usize = 4096;
+pub(crate) const BYTES: usize = 8192;
 /// What guard bytes and unwritten bytes hold.
 const GUARD: u8 = 0xa5;
 /// The same for the work area.
@@ -98,6 +98,9 @@ impl Words {
                 "truncated" => Refusal::Truncated,
                 "type" => Refusal::BadBlockType,
                 "length" => Refusal::BadStoredLength,
+                "codes" => Refusal::BadCodeLengths,
+                "symbol" => Refusal::BadSymbol,
+                "distance" => Refusal::DistanceTooFar,
                 "full" => Refusal::OutputFull,
                 _ => return Err(Failure::Malformed),
             }),

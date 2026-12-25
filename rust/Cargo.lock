@@ -3,22 +3,17 @@
 version = 4
 
 [[package]]
-name = "lean-gz-codes"
-version = "0.4.0"
-
-[[package]]
 name = "lean-gz-crc32"
 version = "0.4.0"
 
 [[package]]
-name = "lean-gz-stored"
+name = "lean-gz-inflate"
 version = "0.4.0"
 
 [[package]]
 name = "lean-gz-test"
 version = "0.4.0"
 dependencies = [
- "lean-gz-codes",
  "lean-gz-crc32",
- "lean-gz-stored",
+ "lean-gz-inflate",
 ]
