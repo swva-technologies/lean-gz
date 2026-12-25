@@ -68,8 +68,9 @@ def wordOperations : List Name :=
 
 /-- The trusted loads and stores, and those that do nothing when they run. -/
 def primitives : List Name :=
-  [``Core.Mem.noteInput, ``Core.Mem.noteWork, ``Core.Mem.inputByte, ``Core.Mem.inputWord,
-   ``Core.Mem.workWord, ``Core.Mem.putByte, ``Core.Mem.putWord, ``Core.Mem.setWork,
+  [``Core.Mem.noteInput, ``Core.Mem.noteOutput, ``Core.Mem.noteWork, ``Core.Mem.inputByte,
+   ``Core.Mem.inputWord, ``Core.Mem.outputByte, ``Core.Mem.outputWord, ``Core.Mem.workWord,
+   ``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork,
    ``Core.Mem.tick, ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after]
 
 /-- The functions a compiled one calls that are neither of these. -/
