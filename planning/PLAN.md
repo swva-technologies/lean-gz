@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (24 December 2026, version 0.3.0):** steps 1 and 2 are merged, and step 3, CRC-32, is
-in review. Nothing runs in a product yet.
+**Status (24 December 2026, version 0.4.0):** steps 1 to 3 are merged, and step 4, the code
+tables, is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -25,6 +25,7 @@ merged. A row uses only rows above it.
 | `scripts/compare_zlib.py` | the specification against Python's `zlib` |
 | `rust/core-build/` | compiles a core and links it by itself |
 | `rust/lean-gz-crc32/` | the Rust face of CRC-32, for Odo and lean-boot |
+| `rust/lean-gz-codes/` | the Rust face of the code tables, for the tests |
 | `rust/lean-gz-stored/` | the pilot's Rust face |
 | `rust/lean-gz-test/` | the test program: replays the specification's answers and counts instructions |
 | `scripts/test_cores.py` | runs it under QEMU |
@@ -41,10 +42,10 @@ merged. A row uses only rows above it.
 | 5. Resumable | `Decoder.Keeps.resumable` | steps 5, 6 |
 | 6. CRC | `Crc32.Promise` | **now** |
 | 7. The specification means something | `Encoder.Promise` | **now** |
-| Not in the brief: each code word reads back as its symbol | `Codes.Promise` | step 4 |
+| Not in the brief: each code word reads back as its symbol | `Codes.Promise` | **now** |
 
 `Stored.Promise` is promises 1 to 5 for the pilot, and it is proved **now**: `LeanGz.Core.Stored.stored_keeps`.
-`Crc32.Promise` is kept by `LeanGz.crc32_keeps`.
+`Crc32.Promise` is kept by `LeanGz.crc32_keeps`, and `Codes.Promise` by `LeanGz.codes_keep`.
 `Inflate.Promise` is `Decoder.Keeps` for the specification `inflate`, and `Gzip.Promise` is the
 same list for `gunzip`.
 
@@ -71,15 +72,17 @@ says something the brief did not spell out.
 `Stored.budget` allows one round for each byte of input and one more for each call. That is proved.
 
 `Inflate.budget` and `Gzip.budget` allow `1024 * input + 4 * output + 8192` rounds. They are
-ceilings proposed from the design below, and nothing is proved or measured for them yet.
+ceilings proposed from the design below. The part about tables is proved. The rest is not yet.
 
-- **A block's tables** take about 3,700 rounds in the worst case at one entry a round: about
-  2,350 entries for literals and lengths with an 11-bit first table, 400 for distances, 128
-  for the length code, and about 800 to read and sort 320 lengths. libdeflate uses tables of
-  that size.
+- **A block's tables** take at most 2,204 rounds, and those of its length code at most 167. That is
+  **proved** (step 4). Reading the 320 code lengths comes on top, in step 5.
 - **The cheapest accepted dynamic block** takes at least 35 bits by an argument that is easy to
   prove, so 1,024 rounds a byte cover its tables. By our estimate the real minimum is about
-  90 bits, or some 330 rounds a byte. A smaller constant would need a longer proof.
+  90 bits, or some 240 rounds a byte. A smaller constant would need a longer proof.
+- **A block with the fixed codes** can be 10 bits long, and building its tables can take 2,204 rounds.
+  That is more than 1,024 a byte. So step 5 must build them once and keep them while blocks with
+  the fixed codes follow each other. If the two kinds take turns, each pair is at least 45 bits long,
+  which allows 5,760 rounds and covers both.
 - **Each output byte** costs at most a symbol, a copy and a step of the checksum.
 - **The fixed part** covers the tables of a block that is refused, and the checksum's tables.
 
@@ -140,14 +143,27 @@ decisions D14 and D15.
 | 4.2 | The core that builds a lookup table from code lengths, or refuses them | it refuses what the specification refuses, and a lookup gives what `Code.read` gives, on every input |
 | 4.3 | A bound on its rounds | within the numbers above |
 
+**The result:** tables for literals (11 bits) and distances (8 bits), with longer words found from the
+order of the words. The memory is 24,320 bytes. On the codes measured, building takes 0.79 times
+the instructions of the same algorithm in Rust. The theorems, in
+[`Refinement/Codes.lean`](../lean/LeanGz/Refinement/Codes.lean):
+
+- `buildCall_ends`: the core accepts lengths exactly when `codesOf` does, the tables are then
+  right, and it takes at most 3 rounds for each length and 1,244 more.
+- `buildLengthsCall_ends`: the same for the code of the code lengths, in at most 167 rounds.
+- `read_spec`: a lookup gives what `Code.read` gives, for any bits, in at most 15 rounds less the bits
+  of the table.
+
+See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decision D17.
+
 ## Step 5. Inflate, then bounded calls
 
 | Row | Work | Done when |
 |---|---|---|
 | 5.1 | Loads of the output in the memory model, each with a proof that these calls wrote those bytes | `in_bounds` holds for a core that copies earlier output |
-| 5.2 | One complete call: a 64-bit bit buffer, a table lookup for each symbol, word-sized copies | the fields of `Decoder.Keeps` hold for one call |
+| 5.2 | One complete call: a 64-bit bit buffer, a table lookup for each symbol, word-sized copies, and the fixed codes' tables kept from one block to the next | the fields of `Decoder.Keeps` hold for one call |
 | 5.3 | Bounded calls, with the state in the work area | `Inflate.Promise` is kept |
-| 5.4 | `lean-gz-inflate` in place of the pilot, which goes with its specification and promise; replay, mutated files from a fixed seed, and guard bytes around both memories | the host and the emulated target agree with the specification |
+| 5.4 | `lean-gz-inflate` in place of `lean-gz-codes` and of the pilot, which goes with its specification and promise; replay, mutated files from a fixed seed, and guard bytes around both memories | the host and the emulated target agree with the specification |
 
 ## Step 6. Gzip
 
@@ -185,7 +201,8 @@ Of the code that runs:
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on. Odo must keep to that.
 - **The step from a C function to the model's call.** The proofs are about
-  `LeanGz.Core.Stored.call` and `LeanGz.Core.Crc32.prepare` and `update` on Lean values. That a pointer to the caller's memory stands for such a
+  `LeanGz.Core.Stored.call`, `LeanGz.Core.Crc32.prepare` and `update`, and the exported functions of
+  `LeanGz.Core.Codes`, on Lean values. That a pointer to the caller's memory stands for such a
   value is by the design of `Memory.lean`, and the audit of the compiled form is what holds it.
 - **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
   The replay tests both.

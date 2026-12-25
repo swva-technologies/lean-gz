@@ -120,8 +120,7 @@ pub(crate) mod measure {
     use core::hint::black_box;
 
     use super::{Checksum, Tables, WORK_WORDS, written};
-    use crate::bare_metal::{retired, stack_of};
-    use crate::measure::stack_fits;
+    use crate::measure::{count, stack_fits};
 
     /// What is measured: a name and the bytes of input.
     const CASES: [(&str, usize); 5] = [
@@ -131,20 +130,6 @@ pub(crate) mod measure {
         ("7 bytes", 7),
         ("no bytes", 0),
     ];
-
-    /// Runs something, and gives its answer, its instructions and its stack.
-    fn count<T>(mut call: impl FnMut() -> T) -> Option<(T, u64, usize)> {
-        let mut answer = None;
-        let mut spent = 0;
-        let stack = stack_of(&mut || {
-            let start = retired();
-            let given = call();
-            spent = retired().wrapping_sub(start);
-            answer = Some(given);
-        });
-        // A count of 0 means that nothing was counted.
-        (spent != 0).then_some((answer?, spent, stack))
-    }
 
     /// Measures everything. `None` if the two differ or the core takes too much stack.
     pub(crate) fn measure(input: &[u8], out: &mut impl Write) -> Option<()> {

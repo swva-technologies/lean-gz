@@ -25,6 +25,7 @@ CORES = [sys.executable, "scripts/test_cores.py"]
 CARGO = ["cargo", "--config", "term.quiet=true"]
 FACE = [*CARGO, "build", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-stored"]
 FACE_CRC32 = [*FACE[:-1], "lean-gz-crc32"]
+FACE_CODES = [*FACE[:-1], "lean-gz-codes"]
 REPLAY = [*CARGO, "run", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-test"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
 PROMISES = "lean/LeanGz/Promises.lean"
@@ -35,9 +36,11 @@ GZIP = "lean/LeanGz/Spec/Gzip.lean"
 MEMORY = "lean/LeanGz/Core/Memory.lean"
 STORED = "lean/LeanGz/Core/Stored.lean"
 CRC32 = "lean/LeanGz/Core/Crc32.lean"
+CODES = "lean/LeanGz/Core/Codes.lean"
 FACE_CALLS = "rust/lean-gz-stored/build.rs"
 FACE_CODE = "rust/lean-gz-stored/src/lib.rs"
 CRC32_CODE = "rust/lean-gz-crc32/src/lib.rs"
+CODES_CODE = "rust/lean-gz-codes/src/lib.rs"
 VECTORS = "rust/lean-gz-test/Vectors.lean"
 PLANTED = "lean/LeanGz/Spec/Planted.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
@@ -153,6 +156,16 @@ CASES = [
     ("tables one word too far",
      replace(CRC32_CODE, "prepare(work.as_mut_ptr())", "prepare(work.as_mut_ptr().add(1))"),
      REPLAY, "a store outside the tables"),
+    ("a limit of code words one too high", replace(CODES, "((value + k) <<<", "((value + k + 1) <<<"),
+     FACE_CODES, "Refinement/CodesBuild.lean"),
+    ("an incomplete code let through by the core", replace(CODES, "if total ≤ 1 then 2", "if total ≤ 2 then 2"),
+     FACE_CODES, "Refinement/CodesBuild.lean"),
+    ("a lookup of more bits than the table has", replace(CODES, "read 2047 bits", "read 4095 bits"),
+     FACE_CODES, "Core/Codes.lean"),
+    ("a symbol read back wrongly", replace(CODES_CODE, "symbol: entry >> 4", "symbol: entry >> 5"),
+     REPLAY, "code tables, compiled from Lean: after"),
+    ("code tables one word too far", replace(CODES_CODE, "work.as_mut_ptr(),", "work.as_mut_ptr().wrapping_add(1),"),
+     REPLAY, "code tables, compiled from Lean: after"),
     ("an answer that is not the specification's",
      replace(VECTORS, '.badStoredLength => "2 length"', '.badStoredLength => "2 type"'), REPLAY, "one differs"),
     ("a store that does not do what the model says",

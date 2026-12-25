@@ -21,7 +21,7 @@ definition beside it says. These facts make them right.
   Lean's compiler shares a value by changing its reference count. The audit of the compiled
   form refuses that, and a core that did it would not link.
 * **One output.** A core cannot make an `Output`, only pass on the one it was given.
-* **A word in place of an address.** A call that changes no memory gives back a `Reply`: a word
+* **A word in place of an address.** A call whose answer is one word gives back a `Reply`: a word
   in the compiled code, and the word with the memory's record in the model. A core cannot read
   one, only return it.
 * **Unaligned words.** An eight-byte load or store at any address assumes a little-endian
@@ -82,8 +82,9 @@ structure Mem (n c w : UInt64) where
   /-- What changed is on the list. -/
   honest : Honest before now log
 
-/-- What a call gives back that returns a word and no memory. In the compiled code, that word,
-in place of an address. The memory is there in the model only, for its record. -/
+/-- What a call gives back whose answer is one word. In the compiled code, that word, in place of an
+address. The memory is there in the model only, for its record and for what the call changed in
+place. -/
 structure Reply (n c w : UInt64) where
   /-- The word. -/
   value : UInt64
@@ -202,7 +203,7 @@ references. Nothing happens when it runs. -/
 @[extern c inline "#6"]
 def after (_t : Input n) (_o : Output c) (m : Mem n c w) : Mem n c w := m
 
-/-- Ends a call that gives back the word `v` and no memory. -/
+/-- Ends a call whose answer is the word `v`. -/
 @[extern c inline "((lean_object *)(uintptr_t)#5)"]
 def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
 

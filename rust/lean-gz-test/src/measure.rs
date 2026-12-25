@@ -7,7 +7,7 @@ use core::hint::black_box;
 use lean_gz_stored::{Answer, WORK_WORDS};
 
 use crate::bare_metal::{INPUT, OUTPUT, retired, stack_of, with_memory};
-use crate::{Calls, Decoder, Linked, Written, crc32};
+use crate::{Calls, Decoder, Linked, Written, codes, crc32};
 
 /// The most stack that a call may take, its Rust face and the function around it included.
 const STACK: usize = 512;
@@ -29,7 +29,8 @@ pub(crate) fn measure(out: &mut impl Write) -> Option<()> {
         for case in &CASES {
             measure_one(case, input, output, out)?;
         }
-        crc32::measure::measure(input, out)
+        crc32::measure::measure(input, out)?;
+        codes::measure::measure(out)
     })
 }
 
@@ -42,9 +43,9 @@ fn measure_one(
 ) -> Option<()> {
     let input = fill(input, size, blocks)?;
     let output = output.get_mut(..usize::from(size).checked_mul(blocks)?)?;
-    let (lean, stack) = count::<Linked>(input, output, limit)?;
-    let (rust, _) = count::<Written<false>>(input, output, limit)?;
-    let (library, _) = count::<Written<true>>(input, output, limit)?;
+    let (lean, stack) = decoded::<Linked>(input, output, limit)?;
+    let (rust, _) = decoded::<Written<false>>(input, output, limit)?;
+    let (library, _) = decoded::<Written<true>>(input, output, limit)?;
     writeln!(
         out,
         "{name}: {} bytes in, {} out; instructions {lean} compiled from Lean, {rust} written \
@@ -66,6 +67,20 @@ pub(crate) fn stack_fits(stack: usize, out: &mut impl Write) -> Option<()> {
     Some(())
 }
 
+/// Runs something, and gives its answer, its instructions and its stack.
+pub(crate) fn count<T>(mut call: impl FnMut() -> T) -> Option<(T, u64, usize)> {
+    let mut answer = None;
+    let mut spent = 0;
+    let stack = stack_of(&mut || {
+        let start = retired();
+        let given = call();
+        spent = retired().wrapping_sub(start);
+        answer = Some(given);
+    });
+    // A count of 0 means that nothing was counted.
+    (spent != 0).then_some((answer?, spent, stack))
+}
+
 /// Writes a stream of blocks of one size.
 fn fill(memory: &mut [u8; INPUT], size: u16, blocks: usize) -> Option<&[u8]> {
     let each = usize::from(size).checked_add(5)?;
@@ -84,7 +99,7 @@ fn fill(memory: &mut [u8; INPUT], size: u16, blocks: usize) -> Option<&[u8]> {
 }
 
 /// The instructions and the stack of decoding an input whole, in calls of at most `limit` bytes.
-fn count<D: Decoder>(input: &[u8], output: &mut [u8], limit: u64) -> Option<(u64, usize)> {
+fn decoded<D: Decoder>(input: &[u8], output: &mut [u8], limit: u64) -> Option<(u64, usize)> {
     let mut work = [0; WORK_WORDS];
     output.fill(0);
     let mut answer = None;

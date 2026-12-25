@@ -9,7 +9,7 @@ status and order of work are in `planning/PLAN.md`, decisions in `docs/DECISIONS
 Lean-gz is a proved gzip and DEFLATE decoder for Odo, a virtual machine monitor for the
 seLe4n microkernel. Its cores (CRC-32, inflate and gzip) are specified and proved in Lean 4,
 compiled to C and linked into Rust. Every input byte is hostile.
-Lean 4.28.0, workspace version `0.3.0`.
+Lean 4.28.0, workspace version `0.4.0`.
 
 ## Commands
 

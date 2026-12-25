@@ -21,8 +21,9 @@ so. Numbers are never reused.
 | D12 | Cores are compiled with unaligned loads allowed and tuned for the Cortex-A76 | Default |
 | D13 | The build of a core, the audit of its compiled form, and the Rust gates are taken from lean-boot, which has the same owner and license | Default |
 | D14 | CRC-32 takes eight bytes a round, with eight tables that it computes in 8 KiB of the caller's memory | Default, measured |
-| D15 | A call that changes no memory gives back a word, typed as a `Reply` that no core can read | Default |
+| D15 | A call whose answer is one word gives it back as a word, typed as a `Reply` that no core can read | Default |
 | D16 | The finished decoder takes at most 1.25 times the instructions of the direct Rust version on a real arm64 kernel. Step 7 makes it a CI gate | Maintainer, 24 December 2026, after the pilot |
+| D17 | Code tables look up 11 bits for literals and 8 for distances. Longer words are found from the order of the words, without second tables | Default, measured |
 
 ## D7: How bounds and work are stated
 
@@ -95,5 +96,31 @@ carries, and returning a pair would allocate. So it returns a `Reply`. In the mo
 word and the memory, and in C it is the word alone, in a pointer's type. A core that read a field
 of one would read memory at that number, and the audit of the compiled form refuses that.
 
+The calls of the code tables give back one too. They also change the work area in place, and the
+model's `Reply` holds that memory, so the theorems speak of it.
+
 The shared loop now goes on into a function when its rounds run out, so that a loop can hand its
 words to what follows. The pilot's instruction counts did not change.
+
+## D17: How a symbol is looked up
+
+The next 11 bits, or 8 for a distance, are an index into a table. Its entry holds the symbol and the
+length of its word. A longer word has no entry there. To find one, the core compares the next
+bits with a limit for each length, and then the word's place among all words gives its symbol.
+
+Other decoders give longer words second tables. Their size depends on the code, and its worst
+case is a number that has to be searched for and then proved. Here the memory is plain from the
+size of the alphabet: the table, one word for each symbol and 48 more. The price is up to four
+rounds for a long word, or seven for a distance.
+
+**The sizes come from one kernel,** Debian's arm64 image of Linux 7.3.11 compressed by `gzip -9`.
+Of its literals and lengths, 0.30% have words of more than 11 bits, and 2.26% more than 10. Of its
+distances, 0.19% have more than 8. A table of 11 bits takes 512 more rounds to build than
+one of 10, over blocks that hold about 16,800 symbols.
+
+The words are compared as numbers with the first bit highest, while DEFLATE has it lowest. The core
+swaps the bits in four steps, and clang makes one instruction of them. No trusted operation was
+needed for it.
+
+A build fills the table for one length after another, and doubles it in between by copying. So its
+rounds have a bound that does not depend on the code.
