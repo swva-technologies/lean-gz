@@ -20,7 +20,7 @@ pub(crate) const BYTES: usize = 8192;
 /// What guard bytes and unwritten bytes hold.
 const GUARD: u8 = 0xa5;
 /// The same for the work area.
-pub(crate) const GUARD_WORD: u64 = 0x5a5a_5a5a_5a5a_5a5a;
+const GUARD_WORD: u64 = 0x5a5a_5a5a_5a5a_5a5a;
 
 /// Why a replay failed.
 #[derive(Debug)]

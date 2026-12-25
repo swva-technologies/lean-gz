@@ -15,7 +15,7 @@ allowed, and anything this file does not recognise is refused:
   a core cannot make an `Output` of its own.
 * **No constant.** Lean computes one in a module initialiser. That never runs in a linked
   core, which would read 0.
-* **No recursion but the shared loop.** `LeanGz.Core.loop` counts its rounds, so no work
+* **No recursion but the two shared loops.** `LeanGz.Core.loop` and `wideLoop` count their rounds, so no work
   that grows with the input escapes the count.
 * **No use of memory that is lent.** While another core works on part of a memory, its owner does
   not touch it. So the two addresses act as one owner, as the model says.
@@ -130,10 +130,10 @@ partial def reach (env : Environment) (from_ : List Name) (seen : NameSet := {})
   from_.foldl (fun seen f =>
     if seen.contains f then seen else reach env (calls env f) (seen.insert f)) seen
 
-/-- A name Lean gives to the shared loop with one core's round built in. -/
+/-- A name Lean gives to a shared loop with one core's round built in. -/
 def isSharedLoop : Name → Bool
   | .str f s => s.startsWith "_at_" || s.startsWith "spec_" || s == "_redArg" ||
-      f == `LeanGz.Core && s == "loop" || isSharedLoop f
+      f == `LeanGz.Core && (s == "loop" || s == "wideLoop") || isSharedLoop f
   | .num f _ => isSharedLoop f
   | .anonymous => false
 
@@ -149,8 +149,8 @@ def judge (env : Environment) (exported : List Name) : Nat × List String :=
       | some (.extern ..) => ["is an unknown primitive"]
       | none => ["has no compiled form"]
     let again := (reach env (calls env f)).contains f &&
-      !((``Core.loop).isPrefixOf f && isSharedLoop f)
-    (shape ++ if again then ["recurses, but not by the shared loop"] else []).map (s!"{f} {·}")
+      !(((``Core.loop).isPrefixOf f || (``Core.wideLoop).isPrefixOf f) && isSharedLoop f)
+    (shape ++ if again then ["recurses, but not by a shared loop"] else []).map (s!"{f} {·}")
   (core.size, wrong)
 
 /-- Builds a list cell. -/
@@ -224,6 +224,6 @@ run_cmd do
   unless wrong.isEmpty do
     throwError m!"compiled-core audit failed:\n{"\n".intercalate wrong}"
   logInfo m!"compiled-core audit: {exported.length} exported calls reach {size} functions, \
-    with no allocation, no reference count and no loop but the shared one"
+    with no allocation, no reference count and no loop but the two shared ones"
 
 end LeanGzAudit

@@ -9,12 +9,15 @@ It also prints how many instructions a core takes, beside the same algorithm in 
 Rust is built twice: as the target asks, which forbids unaligned loads, and with them allowed,
 as they are in the core. `docs/MEASUREMENTS.md` explains the numbers.
 
+Beside the second one, the core must keep to the maintainer's budget on the real kernel (decision D16).
+
 With `LEAN_GZ_PI_QEMU` set to a QEMU that has the `raspi5b` machine of
 https://github.com/swva-technologies/rpi5_machine, it runs on that board too.
 """
 
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +38,25 @@ SAME = [*(f"{core}, {which}: {count} answers agree" for core, count in
         *(f"{core}, changed files, {which}: " for core in ("inflate", "gzip") for which in WHICH), "exit 0"]
 ON_HOST = [*SAME, f"a real file, at most {2**64 - 1} bytes a call: right", "a real file, at most 65536 bytes a call: right"]
 WANTED = [*SAME, "an arm64 kernel, Image.gz: ", "the same, each after an empty fixed one: ", "CRC-32 of no bytes"]
+
+# The most instructions a core may take on a real kernel, in hundredths of what the direct Rust version
+# takes with unaligned loads. Only the maintainer changes it.
+BUDGET = 125
+ON_BUDGET = ("an arm64 kernel, Image.gz", "the same, 65,536 bytes a call", "an arm64 kernel, its DEFLATE stream")
+COUNTS = re.compile(r"^(.+): \d+ bytes in, \d+ out; instructions (\d+) compiled from Lean, (\d+) written in Rust; ", re.M)
+
+
+def off_budget(said):
+    """What is wrong with the counts for the real kernel. A count that is not there is wrong too."""
+    counts = COUNTS.findall(said)
+    for wanted in ON_BUDGET:
+        found = [(int(lean), int(rust)) for name, lean, rust in counts if name == wanted]
+        if len(found) != 1:
+            yield f"{wanted}: {len(found)} counts, and not one"
+        for lean, rust in found:
+            if lean * 100 > rust * BUDGET:
+                yield (f"{wanted}: {lean / rust:.2f} times the instructions of the Rust version, "
+                       f"and the budget is {BUDGET / 100}")
 
 
 def prepare(inputs):
@@ -80,10 +102,14 @@ def main():
         prepare(inputs)
         names = ["host", *(name for name, *_ in runs)]
         results = pool.map(lambda r: emulate(inputs, *r[1:]) if r else host(inputs), [None, *runs])
-        for name, said in zip(names, results):
+        for (name, said), flags in zip(zip(names, results), [None, *(r[3] for r in runs)]):
             missing = [text for text in (WANTED if name != "host" else ON_HOST) if text not in said]
-            failed += bool(missing)
-            print(f"FAILED  {name}: no {missing} in:\n{said}" if missing else f"ok      {name}")
+            over = list(off_budget(said)) if flags == UNALIGNED and not missing else []
+            failed += bool(missing or over)
+            print(f"FAILED  {name}: no {missing} in:\n{said}" if missing else
+                  f"{'FAILED' if over else 'ok    '}  {name}")
+            for line in over:
+                print(f"        over budget: {line}")
             for line in said.splitlines():
                 if ("instructions" in line or "changed" in line or "a real file" in line) and not missing:
                     print(f"        {line}")

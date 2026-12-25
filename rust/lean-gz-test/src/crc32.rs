@@ -3,47 +3,20 @@
 
 use core::fmt::Write;
 
-use lean_gz_crc32::{Tables, WORK_WORDS};
-
-use crate::replay::{BYTES, Failure, GUARD_WORD, Words};
-use crate::written_crc32 as written;
+use crate::replay::{BYTES, Failure, Words};
+use crate::{LINKED, WRITTEN, written_crc32 as written};
 
 /// The vectors, as words with white space between them.
 const VECTORS: &str = include_str!(concat!(env!("OUT_DIR"), "/crc32.vectors"));
 /// The fewest checksums that must be compared.
 const FEWEST: usize = 4000;
 
-/// A CRC-32 to test, with its tables filled.
-pub(crate) trait Checksum<'a>: Copy {
-    /// What it is called.
-    const NAME: &'static str;
-    /// Fills the tables.
-    fn prepare(work: &'a mut [u64; WORK_WORDS]) -> Self;
-    /// Goes on from the CRC-32 of some bytes to that of those and `more` after them.
-    fn update(self, crc: u32, more: &[u8]) -> u32;
-}
-
-impl<'a> Checksum<'a> for Tables<'a> {
-    const NAME: &'static str = "compiled from Lean";
-
-    fn prepare(work: &'a mut [u64; WORK_WORDS]) -> Self {
-        Self::prepare(work)
-    }
-
-    fn update(self, crc: u32, more: &[u8]) -> u32 {
-        self.update(crc, more)
-    }
-}
+/// A CRC-32 to test: it goes on from the checksum of some bytes to that of those and more after them.
+type Update = fn(u32, &[u8]) -> u32;
 
 /// Compares checksums with the specification's, each over bytes that come in pieces. Returns how
 /// many agreed.
-fn replay<'a, C: Checksum<'a>>(
-    work: &'a mut [u64; WORK_WORDS],
-    vectors: &str,
-) -> Result<usize, Failure> {
-    // What the work area held before must not matter.
-    work.fill(GUARD_WORD);
-    let checksum = C::prepare(work);
+fn replay(update: Update, vectors: &str) -> Result<usize, Failure> {
     let mut vectors = Words::new(vectors);
     let mut agreed: usize = 0;
     let mut source = [0; BYTES];
@@ -56,7 +29,7 @@ fn replay<'a, C: Checksum<'a>>(
                 .split_at_checked(vectors.number()?)
                 .ok_or(Failure::Malformed)?;
             left = rest;
-            crc = checksum.update(crc, piece);
+            crc = update(crc, piece);
             if crc != vectors.number::<u32>()? {
                 return Err(Failure::Differs(agreed));
             }
@@ -73,53 +46,33 @@ fn replay<'a, C: Checksum<'a>>(
 }
 
 /// Replays with one CRC-32, and says how that went.
-fn replayed<'a, C: Checksum<'a>>(
-    memory: &'a mut [u64; WORK_WORDS + 2],
-    out: &mut impl Write,
-) -> bool {
-    *memory = [GUARD_WORD; WORK_WORDS + 2];
-    let [_, work @ .., _] = memory;
-    match replay::<C>(work, VECTORS) {
+fn replayed(name: &str, update: Update, out: &mut impl Write) -> bool {
+    match replay(update, VECTORS) {
         Ok(checksums) => writeln!(
             out,
-            "CRC-32, {}: {checksums} answers agree with the specification",
-            C::NAME
+            "CRC-32, {name}: {checksums} answers agree with the specification"
         )
         .is_ok(),
         Err(why) => {
             // The result is false whether or not this can be printed.
-            let _ = writeln!(out, "CRC-32, {}: {why}", C::NAME);
+            let _ = writeln!(out, "CRC-32, {name}: {why}");
             false
         }
     }
 }
 
-/// Whether the words around the tables are as they were.
-fn guarded(memory: &[u64; WORK_WORDS + 2], out: &mut impl Write) -> bool {
-    let [low, .., high] = memory;
-    let same = *low == GUARD_WORD && *high == GUARD_WORD;
-    if !same {
-        // The result is false whether or not this can be printed.
-        let _ = writeln!(out, "CRC-32: a store outside the tables");
-    }
-    same
-}
-
 /// Replays with the linked core and with the one written in Rust.
 pub(crate) fn replay_all(out: &mut impl Write) -> bool {
-    let mut memory = [0; WORK_WORDS + 2];
-    let linked = replayed::<Tables<'_>>(&mut memory, out) & guarded(&memory, out);
-    let direct = replayed::<written::Tables<'_>>(&mut memory, out) & guarded(&memory, out);
-    linked & direct
+    replayed(LINKED, lean_gz_crc32::update, out) & replayed(WRITTEN, written::update, out)
 }
 
-/// Counts the instructions of filling the tables and of checksums over inputs of some sizes.
+/// Counts the instructions of checksums over inputs of some sizes.
 #[cfg(target_os = "none")]
 pub(crate) mod measure {
     use core::fmt::Write;
     use core::hint::black_box;
 
-    use super::{Checksum, Tables, WORK_WORDS, written};
+    use super::written;
     use crate::measure::{count, stack_fits};
 
     /// What is measured: a name and the bytes of input.
@@ -133,29 +86,10 @@ pub(crate) mod measure {
 
     /// Measures everything. `None` if the two differ or the core takes too much stack.
     pub(crate) fn measure(input: &[u8], out: &mut impl Write) -> Option<()> {
-        let (mut lean, mut rust) = ([0; WORK_WORDS], [0; WORK_WORDS]);
-        let ((), lean_spent, stack) = count(|| {
-            let _ = black_box(Tables::prepare(black_box(&mut lean)));
-        })?;
-        let ((), rust_spent, _) = count(|| {
-            let _ = black_box(written::Tables::prepare(black_box(&mut rust)));
-        })?;
-        writeln!(
-            out,
-            "CRC-32, filling the tables: instructions {lean_spent} compiled from Lean, \
-             {rust_spent} written in Rust; {stack} bytes of stack"
-        )
-        .ok()?;
-        stack_fits(stack, out)?;
-        if lean != rust {
-            return None;
-        }
-        let lean = <Tables<'_> as Checksum<'_>>::prepare(&mut lean);
-        let rust = written::Tables::prepare(&mut rust);
         for (name, size) in CASES {
             let input = input.get(..size)?;
-            let (a, lean_spent, stack) = count(|| lean.update(0, black_box(input)))?;
-            let (b, rust_spent, _) = count(|| rust.update(0, black_box(input)))?;
+            let (a, lean_spent, stack) = count(|| lean_gz_crc32::update(0, black_box(input)))?;
+            let (b, rust_spent, _) = count(|| written::update(0, black_box(input)))?;
             writeln!(
                 out,
                 "CRC-32 of {name}: instructions {lean_spent} compiled from Lean, {rust_spent} \

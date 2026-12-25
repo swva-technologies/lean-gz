@@ -4,19 +4,19 @@ version = 4
 
 [[package]]
 name = "lean-gz"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "lean-gz-crc32"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "lean-gz-inflate"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "lean-gz-test"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "lean-gz",
  "lean-gz-crc32",

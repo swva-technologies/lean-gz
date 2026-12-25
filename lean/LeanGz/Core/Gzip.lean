@@ -7,10 +7,9 @@ import LeanGz.Core.Inflate
 
 It decodes one gzip member, in one call or in many that each write a bounded number of bytes.
 
-The first call fills the checksum's tables and reads the header. Every call then lends its memory twice.
-The DEFLATE decoder gets the input after the header, the output region and the front of the work area, and
-decodes up to the call's limit. The CRC-32 core gets the bytes that came out, as its input, and its
-tables. After the stream's last byte the trailer is checked.
+The first call reads the header. Every call then lends its memory twice. The DEFLATE decoder gets the
+input after the header, the output region and the front of the work area, and decodes up to the call's
+limit. The CRC-32 core gets the bytes that came out, as its input. After the stream's last byte the trailer is checked.
 
 So a call goes over its new bytes a second time, for their checksum. A caller that sets a limit has them
 checked while they are still in the processor's cache.
@@ -25,28 +24,25 @@ variable {n c : UInt64}
 | Words | Hold |
 |---|---|
 | 0 to 3119 | the work area of the DEFLATE decoder |
-| 3120 to 4143 | the tables of the CRC-32 core |
-| 4144 | the answer: 0 is done, 1 is more, and from 2 on the refusals. `going` while there is none |
-| 4145 | how many bytes of the input are used, at the end |
-| 4146 | how many bytes of the output are written |
-| 4147 | the first byte after what is read of the header, and in the end after all of it |
-| 4148 | the CRC-32 of the bytes that are written |
+| 3120 | the answer: 0 is done, 1 is more, and from 2 on the refusals. `going` while there is none |
+| 3121 | how many bytes of the input are used, at the end |
+| 3122 | how many bytes of the output are written |
+| 3123 | the first byte after what is read of the header, and in the end after all of it |
+| 3124 | the CRC-32 of the bytes that are written |
 -/
 
 /-- How many words a call works in. -/
-abbrev size : UInt64 := 4152
-/-- Where the checksum's tables begin. -/
-abbrev tablesBase : UInt64 := 3120
+abbrev size : UInt64 := 3128
 /-- The answer. -/
-abbrev statusAt : UInt64 := 4144
+abbrev statusAt : UInt64 := 3120
 /-- The bytes of input used. -/
-abbrev usedAt : UInt64 := 4145
+abbrev usedAt : UInt64 := 3121
 /-- The bytes of output written. -/
-abbrev writtenAt : UInt64 := 4146
+abbrev writtenAt : UInt64 := 3122
 /-- The place in the header, and then its length. -/
-abbrev startAt : UInt64 := 4147
+abbrev startAt : UInt64 := 3123
 /-- The checksum so far. -/
-abbrev crcAt : UInt64 := 4148
+abbrev crcAt : UInt64 := 3124
 
 /-- Keeps an answer, or that there is none yet. -/
 @[inline] def answer (m : Mem n c size) (status : UInt64) : Mem n c size :=
@@ -109,7 +105,7 @@ theorem next_toNat {i : UInt64} (h : i.toNat + 2 ≤ n.toNat) : (i + 1).toNat = 
   withPlace m fun i h m =>
   if h2 : n - i < 2 then answer m 2
   else
-    m.askInput t 0 i tablesBase 1024 (by simp only [UInt64.reduceToNat]; have := two_left h h2; omega)
+    m.askInput t 0 i 0 0 (by simp only [UInt64.reduceToNat]; have := two_left h h2; omega)
       (by decide) (fun t m => Crc32.goOn 0 t m) fun crc m =>
     withPair t i m (two_left h h2) fun sent m =>
     if sent = crc &&& 0xffff then m.setWork startAt (i + 2) (by decide) else answer m 3
@@ -152,7 +148,7 @@ if `status` is 1, or it is the trailer's. The stream begins at byte `start` of t
 @[inline] def summed (t : @& Input n) (out : @& Output c) (start status old written : UInt64)
     (m : Mem n c size) (h : start ≤ n) (ho : old ≤ written ∧ written ≤ c) : Mem n c size :=
   m.withWork crcAt (by decide) fun crc m =>
-  m.askOutput out old (written - old) tablesBase 1024
+  m.askOutput out old (written - old) 0 0
     (by rw [rest_toNat ho.1]; exact ho.2) (by decide) (fun t m => Crc32.goOn crc t m) fun crc m =>
   let m := (m.setWork crcAt crc (by decide)).setWork writtenAt written (by decide)
   if status = 1 then answer m 1
@@ -192,15 +188,14 @@ if `status` is 1, or it is the trailer's. The stream begins at byte `start` of t
 /-! ## A call -/
 
 /-- Gets the work area ready for an input. -/
-@[inline] def prepare (t : @& Input n) (m : Mem n c size) : Mem n c size :=
-  ((m.lendInput t 0 0 0 tablesBase 1024 (Nat.zero_le _) (Nat.zero_le _) (by decide)
-    fun _ m => Crc32.prepare m).setWork writtenAt 0 (by decide)).setWork crcAt 0 (by decide)
+@[inline] def prepare (m : Mem n c size) : Mem n c size :=
+  (m.setWork writtenAt 0 (by decide)).setWork crcAt 0 (by decide)
 
 /-- One call. `first` is not 0 for the first call for an input. A later one goes on from what
 the work area holds. It checks that, so that no work area can lead it outside its memory. -/
 @[export lean_gz_gunzip] def call (n c first limit : UInt64) (t : Input n) (out : Output c)
     (m : Mem n c size) : Mem n c size :=
-  Mem.after t out (if first ≠ 0 then body 1 limit t out (header t (prepare t m))
+  Mem.after t out (if first ≠ 0 then body 1 limit t out (header t (prepare m))
     else body 0 limit t out (answer m Inflate.going))
 
 end LeanGz.Core.Gzip

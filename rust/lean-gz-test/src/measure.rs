@@ -8,7 +8,9 @@ use core::hint::black_box;
 
 use lean_gz::{Answer, WORK_WORDS};
 
-use crate::bare_metal::{File, INPUT, OUTPUT, retired, stack_of, with_memory};
+use crate::bare_metal::{
+    File, INPUT, OUTPUT, counter_overflowed, restart_counter, retired, stack_of, with_memory,
+};
 use crate::{
     Calls, Decoder, Gzip, Inflate, WrittenGzip, WrittenInflate, crc32, replay_changed_members,
     replay_changed_streams,
@@ -125,18 +127,25 @@ pub(crate) fn stack_fits(stack: usize, out: &mut impl Write) -> Option<()> {
     Some(())
 }
 
-/// Runs something, and gives its answer, its instructions and its stack.
+/// Runs something, and gives its answer, its instructions and its stack. `None` if they were not
+/// counted, or were too many for the counter.
 pub(crate) fn count<T>(mut call: impl FnMut() -> T) -> Option<(T, u64, usize)> {
     let mut answer = None;
     let mut spent = 0;
     let stack = stack_of(&mut || {
+        restart_counter();
         let start = retired();
         let given = call();
-        // Right for fewer than 2^32 instructions, since the counter has 32 bits.
-        spent = retired().wrapping_sub(start) & 0xffff_ffff;
+        let end = retired();
+        // The counter has 32 bits. A count that wrapped round would make a slow core look fast.
+        spent = if counter_overflowed() {
+            0
+        } else {
+            end.saturating_sub(start)
+        };
         answer = Some(given);
     });
-    // A count of 0 means that nothing was counted.
+    // A count of 0 means that nothing was counted, or too much.
     (spent != 0).then_some((answer?, spent, stack))
 }
 
@@ -157,7 +166,6 @@ fn decoded<D: Decoder>(input: &[u8], output: &mut [u8], case: &Case) -> Option<(
         consumed: input.len() as u64,
         written: output.len() as u64,
     };
-    let mut tables = [0; lean_gz_crc32::WORK_WORDS];
-    let checksum = lean_gz_crc32::Tables::prepare(&mut tables).update(0, output);
+    let checksum = lean_gz_crc32::checksum(output);
     (last == Some(whole) && u64::from(checksum) == case.checksum).then_some((spent, stack))
 }
