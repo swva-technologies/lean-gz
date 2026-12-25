@@ -43,7 +43,7 @@ LZ4, file or stream I/O, and threads. Leave no stubs for them.
 - **A core stands alone.** It works on machine words and on memory the caller gives it,
   allocates nothing, is total on every input, and links with no other code or data. It reaches
   memory only through a few one-line loads and stores that each take a proof of their bounds.
-- **A core's loops go through one shared loop function** that counts rounds, and its loads and
+- **A core's loops go through the two shared loop functions,** which count rounds, and its loads and
   stores are recorded in the Lean model. So the promises on work and on bounds are about the
   code that runs. Loops are tail calls, and each core states the stack it uses.
 - Never size or trust anything from the length field of a file.

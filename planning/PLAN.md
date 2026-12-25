@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (25 December 2026, version 0.6.0):** steps 1 to 5 are merged, and step 6, gzip, is in
-review. Nothing runs in a product yet.
+**Status (25 December 2026, version 0.7.0):** steps 1 to 6 are merged, and step 7, the gate on speed and the
+hand-back, is in review. It is the last. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -14,11 +14,11 @@ merged. A row uses only rows above it.
 | `lean/LeanGz/Spec/` | what the formats mean: definitions that run |
 | `lean/LeanGz/Promises.lean` | **start here:** every theorem, as a statement |
 | `lean/LeanGz/Theorems/` | proofs about the specification alone |
-| `lean/LeanGz/Core/` | the code that runs. `Memory.lean` holds the trusted loads and stores, and the one loop |
+| `lean/LeanGz/Core/` | the code that runs. `Memory.lean` holds the trusted loads and stores, and the two shared loops |
 | `lean/LeanGz/Refinement/` | proofs that a core does what its specification says. `Calls.lean` takes any decoder from one call to `Decoder.Keeps` |
 | `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
 | `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
-| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the one loop, or uses memory that it lent |
+| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the two shared loops, or uses memory that it lent |
 | `lean/LeanGzAudit/Consistent.lean` | a proof that no list of promises contradicts itself |
 | `lean/LeanGzAudit/Examples.lean` | small runs, checked at build time |
 | `lean/Answers.lean` | prints the specification's answers, for `compare_zlib.py` |
@@ -33,6 +33,7 @@ merged. A row uses only rows above it.
 | `scripts/inputs.py` | makes the streams that are measured, and those of real files |
 | `scripts/kernel.py` | fetches the real `Image.gz` |
 | `docs/MEASUREMENTS.md` | the numbers |
+| `docs/HANDBACK.md` | what Odo needs to use this, and what is trusted |
 
 ## What is promised
 
@@ -67,7 +68,8 @@ says something the brief did not spell out.
 5. **Work is counted in rounds of loops.** What one round does is fixed code, so rounds times a
    constant bound the instructions. The constant is measured, not proved.
 6. **The last limit matters.** With a limit equal to the capacity, one call always finishes.
-7. **`Crc32.Promise` needs prepared tables.** `update` returns no memory, so the tables stay good.
+7. **`Crc32.Promise` allows for tables that are prepared first.** The core of step 3 had them. The one of
+   step 7 has none, so its preparation does nothing and its work area has no words.
 
 ### The numbers in the work bound
 
@@ -83,8 +85,7 @@ says something the brief did not spell out.
   they are built once and kept until a dynamic block overwrites them.
 - **Each output byte** pays for the round that writes it.
 - **Gzip** spends the rest. A byte of output pays for the checksum's round over it, and a byte of the header
-  for looking for the end of a text and for the header's own checksum. The fixed part has the 256 rounds
-  that fill the tables.
+  for looking for the end of a text and for the header's own checksum.
 - **The fixed part** covers the start of an input, the first tables of the fixed codes, a block that is
   refused before its bits have paid, and up to 7 bits that two calls share.
 
@@ -133,9 +134,8 @@ The forms that were tried:
 | 3.1 | The core, with tables it builds in the caller's memory, several bytes a round | `Crc32.Promise` is kept |
 | 3.2 | `lean-gz-crc32`, replay and measurements | lean-boot can use it for partition tables |
 
-**The result:** 4.25 instructions a byte on 1 MiB, 1.03 times the direct Rust version. The tables
-take 8 KiB and 52,778 instructions to fill. See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and
-decisions D14 and D15.
+**The result:** 4.25 instructions a byte on 1 MiB, 1.03 times the direct Rust version, with tables of 8 KiB.
+Step 7 replaced this core by one without tables. See decisions D14, D15 and D25.
 
 ## Step 4. Code tables
 
@@ -191,8 +191,7 @@ arm64 kernel the core takes 0.81 times the instructions of the direct Rust versi
 
 **The result:** the whole of `Gzip.Promise`, for one call and for any sequence of calls. A real arm64
 `Image.gz` unpacks to what gzip gives, with 0.85 times the instructions of the direct Rust version. A quarter
-of them are the checksum's. The work area is 33,216 bytes, and a call takes at most 896 bytes of stack on
-what we measured. See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decisions D21 to D23. The proof, in
+of them were the checksum's, until step 7. A call takes at most 896 bytes of stack on what we measured. See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decisions D21 to D23. The proof, in
 `lean/LeanGz/Refinement/`, bottom up:
 
 | File | Shows that |
@@ -206,34 +205,23 @@ what we measured. See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decisions
 | Row | Work | Done when |
 |---|---|---|
 | 7.1 | Instructions for each output byte on a real kernel, stored-only, repetitive and incompressible inputs, and the worst case of the work bound | a CI gate holds the kernel to the maintainer's budget: at most 1.25 times the direct Rust version (decision D16) |
-| 7.2 | Whether gzip needs the processor's CRC32 instructions, from the checksum's share, a quarter of a real kernel's instructions in step 6 | the maintainer has decided |
+| 7.2 | How gzip gets its checksum: by the tables of step 3, by the processor's CRC32 instructions, or by moving words without tables | the maintainer has decided, and `Crc32.Promise` is kept |
 | 7.3 | Hand-back to Odo | the list below is complete |
 
-**The hand-back:** one commit to pin, with the crate names and the Lake library name; the C ABI
-and the Rust API; the exact theorem names; the work area's size in bytes and the stack used; the
-measurements; and everything trusted or unproved.
+**The hand-back** is [`HANDBACK.md`](../docs/HANDBACK.md): one commit to pin, with the crate names and the Lake
+library name; the C ABI and the Rust API; the exact theorem names; the work area's size in bytes and the stack
+used; the measurements; and everything trusted or unproved.
+
+**The result:** `scripts/test_cores.py` fails if the real kernel takes more than 1.25 times the instructions of
+the direct Rust version (decision D24). The maintainer chose the checksum without tables (decision D25). With it
+the kernel takes 411,783,350 instructions, 17.7% fewer than in step 6, and 0.82 times the Rust version. The work
+area went from 33,216 to 25,024 bytes. No promise changed. The proof of the new checksum:
+
+| File | Shows that |
+|---|---|
+| `Fold.lean` | a word can move to four later places, and whole words then give the specification's state |
+| `Crc32.lean` | the three loops do that, and `crc32_keeps` |
 
 ## What is trusted
 
-Of the specification and the statements:
-
-- Lean's kernel, and the axioms `propext`, `Classical.choice` and `Quot.sound`.
-- **That the specification says what the RFCs mean.** The evidence is review, the round trip
-  and the comparison with zlib. The round trip covers stored blocks only, so for compressed
-  blocks the evidence is the comparison.
-
-Of the code that runs:
-
-- **The compilers:** Lean's, clang in Lean's toolchain, Rust's, and the linkers.
-- **The loads and stores in `lean/LeanGz/Core/Memory.lean`.** Each is one line of C beside a Lean
-  definition, and nothing proves that they agree. The evidence is review and the replay. Six of them lend memory to
-  another core (decision D21).
-- **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
-  MMU on. Odo must keep to that.
-- **The step from a C function to the model's call.** The proofs are about
-  `LeanGz.Core.Gzip.call`, `LeanGz.Core.Inflate.call`, `LeanGz.Core.Crc32.prepare` and `LeanGz.Core.Crc32.update`, on Lean
-  values. That a pointer to the caller's memory stands for such a value is by the design of `Memory.lean`, and the audit of the compiled form is what holds it.
-- **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
-  The replay tests both.
-- **The instruction counts and the stack** are measured on the inputs in
-  [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md), not proved.
+The list is in [`HANDBACK.md`](../docs/HANDBACK.md#what-is-trusted-or-not-proved).

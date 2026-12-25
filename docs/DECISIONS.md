@@ -20,7 +20,7 @@ so. Numbers are never reused.
 | D11 | A load takes a proof that the record already holds it | Default |
 | D12 | Cores are compiled with unaligned loads allowed and tuned for the Cortex-A76 | Default |
 | D13 | The build of a core, the audit of its compiled form, and the Rust gates are taken from lean-boot, which has the same owner and license | Default |
-| D14 | CRC-32 takes eight bytes a round, with eight tables that it computes in 8 KiB of the caller's memory | Default, measured |
+| D14 | Replaced by D25: CRC-32 took eight bytes a round, with eight tables in 8 KiB of the caller's memory | Default, measured |
 | D15 | A call whose answer is one word gives it back as a word, typed as a `Reply` that no core can read | Default |
 | D16 | The finished decoder takes at most 1.25 times the instructions of the direct Rust version on a real arm64 kernel. Step 7 makes it a CI gate | Maintainer, 24 December 2026, after the pilot |
 | D17 | Code tables look up 11 bits for literals and 8 for distances. Longer words are found from the order of the words, without second tables | Default, measured |
@@ -30,6 +30,8 @@ so. Numbers are never reused.
 | D21 | A core may call another on part of its memory. It lends that part and touches none of its memory until it gets it back | Default |
 | D22 | Gzip adds the bytes of a call to the checksum when the DEFLATE decoder is done with them, not while it writes them | Default, measured |
 | D23 | The real kernel for tests is Ubuntu 24.04's first one for the Raspberry Pi, fetched from Ubuntu's archive | Default |
+| D24 | CI holds all three measurements of the real kernel to the budget of D16, beside the Rust version with unaligned loads | Default, within D16 |
+| D25 | CRC-32 moves each word of the input to four later places, by the method of Chorba. It has no tables, and does not use the processor's CRC32 instructions | Maintainer, 25 December 2026, from measurements |
 
 ## D7: How bounds and work are stated
 
@@ -88,16 +90,11 @@ eight bytes of input and looks up eight shares. The tables have 2,048 entries of
 computed, 256 rounds in all, because Lean would set a constant table in an initializer that never
 runs. Two entries share a 64-bit word, so the tables need no new trusted load.
 
-Sixteen bytes a round would take twice the memory and about as many instructions a byte, since
-each byte still needs its own lookup. The processor's CRC32 instructions would take about a
-twelfth of the instructions, and would join the list of what is trusted. The brief allows them only if
-a measurement shows the need. That is a question for the whole gzip decoder, so it is in step 7
-of the plan.
+This was the core of steps 3 to 6. D25 replaced it.
 
 ## D15: A call that returns a word
 
-`update` stores nothing, so one set of tables can serve many callers through a shared
-reference. But what it loaded and how often it went round are in the record that the memory value
+`update` stores nothing. But what it loaded and how often it went round are in the record that the memory value
 carries, and returning a pair would allocate. So it returns a `Reply`. In the model that is the
 word and the memory, and in C it is the word alone, in a pointer's type. A core that read a field
 of one would read memory at that number, and the audit of the compiled form refuses that.
@@ -189,3 +186,40 @@ It is a real `Image.gz` for the first board, as its distributor made it. Debian'
 kernel without gzip, so a test would have to compress it first. Ubuntu's package does not compress its
 files, so the kernel is a run of the package's bytes, and nothing has to parse the package. Both are
 pinned by SHA-256. If the archive drops it, the test fails and names the address.
+
+## D24: The gate on speed
+
+`scripts/test_cores.py` counts the instructions of the core and of the direct Rust version in one run, on the
+emulated Cortex-A76. It fails if the core takes more than 1.25 times as many on the real kernel, whole, in calls
+of 65,536 bytes, or as a DEFLATE stream alone. A count that is missing fails too. So does one of more than
+2^32 instructions, which the counter cannot hold: a count that went round would make a slow core look fast.
+
+The other inputs are measured and printed, but have no budget. The budget is a ratio, so a slower Rust version
+would loosen it. A change to those files in `rust/lean-gz-test/src/` needs that look in review.
+
+## D25: A checksum without tables
+
+A step of CRC-32 is linear, and the polynomial divides `x^300 + x^155 + x^117 + x^89 + 1`. So a word of the input can
+be taken away and added again 145, 183, 211 and 300 bits later, and the state in the end is the same. On AArch64
+that is about ten instructions for eight bytes, since a shift and an exclusive or are one. The last 40 to 78 bytes
+go bit by bit. The method is Chorba, by Sam Russell
+([arXiv 2412.16398](https://arxiv.org/abs/2412.16398)). We found the polynomial by our own search, and no
+code comes from elsewhere.
+
+We measured three ways on the real kernel, all of them in the whole decoder:
+
+| Checksum | Instructions | Against the tables |
+|---|---:|---:|
+| tables (D14) | 500,602,690 | |
+| **moving words** | 411,783,350 | 17.7% fewer |
+| the CRC32 instructions, a trial without a proof | 386,605,850 | 22.8% fewer |
+
+The instructions would save 5 points more. For that, what they mean in Lean would be trusted, and a host without them would
+test other code. Moving words adds nothing to what is trusted, and a proof covers it.
+
+- **What got better besides:** no 8 KiB of tables, no call to fill them, and a small gzip member takes 23,427
+  instructions in place of 75,337.
+- **What got worse:** a short checksum on its own. A GPT header of 92 bytes takes 2,318 instructions, and took 457 with
+  tables that were filled already for 52,778.
+- **Five words of state and a place in the input** are more than the shared loop holds, so there is a second one with
+  six words. Both count their rounds. One made out of the other was tried, and Lean then allocates.
