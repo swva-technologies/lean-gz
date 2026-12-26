@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Promises
+import LeanGz.Bits.Spec
 
 /-!
 # The memory a core works on, and the shared loops
@@ -38,88 +38,11 @@ count covers loops inside loops. The method is lean-boot's.
 
 namespace LeanGz
 
-/-- A load of the input, or an access of the output or the work area, that keeps to its size, with
-`n` bytes of input, `c` of output and `w` words of work area. -/
-def Access.Inside (a : Access) (n c w : Nat) : Prop :=
-  match a.region, a.store with
-  | .input, false => a.start + a.length ≤ n
-  | .output, _ => a.start + a.length ≤ c
-  | .work, _ => a.start + a.length ≤ 8 * w
-  | .input, true => False
-
-/-- Where an access of a core falls in the memory of the one that called it. The input began at byte
-`start` of `source`, and the work area at word `base`. -/
-def Access.placed (a : Access) (source : Region) (start base : Nat) : Access :=
-  match a.region with
-  | .input => ⟨source, a.store, start + a.start, a.length⟩
-  | .output => a
-  | .work => ⟨.work, a.store, 8 * base + a.start, a.length⟩
-
-/-- What changed between two memories was stored to. -/
-def Honest (before after : Memory) (accesses : List Access) : Prop :=
-  (∀ p, after.output p ≠ before.output p →
-    ∃ a ∈ accesses, a.region = .output ∧ a.store ∧ a.Covers p) ∧
-  ∀ i, after.work i ≠ before.work i →
-    ∃ a ∈ accesses, a.region = .work ∧ a.store ∧ ∃ p, a.Covers p ∧ p / 8 = i
-
 namespace Core
-
-/-- The compressed bytes, `n` of them. In the compiled code, their address. -/
-structure Input (n : UInt64) where
-  /-- Their contents, in the model only. -/
-  bytes : List UInt8
-  /-- There are `n`. -/
-  sized : bytes.length = n.toNat
-
-/-- Where the output region is. In the compiled code, its address. The model has nothing to
-say about it. -/
-structure Output (c : UInt64) where
-  /-- Something that a core cannot make without allocating, so that it cannot make one. -/
-  token : Array Unit
-
-/-- The output region of `c` bytes and the work area of `w` words. In the compiled code, the
-address of the work area. -/
-structure Mem (n c w : UInt64) where
-  /-- What they held when the call began. -/
-  before : Memory
-  /-- What they hold. -/
-  now : Memory
-  /-- The loads and stores so far, the last one first. -/
-  log : List Access
-  /-- How many rounds loops have made. -/
-  rounds : Nat
-  /-- Everything on the list keeps to its region. -/
-  inside : ∀ a ∈ log, a.Inside n.toNat c.toNat w.toNat
-  /-- What changed is on the list. -/
-  honest : Honest before now log
-
-/-- What a call gives back whose answer is one word. In the compiled code, that word, in place of an
-address. The memory is there in the model only, for its record and for what the call changed in
-place. -/
-structure Reply (n c w : UInt64) where
-  /-- The word. -/
-  value : UInt64
-  /-- The memory when the call ended. -/
-  mem : Mem n c w
 
 namespace Mem
 
 variable {n c w : UInt64}
-
-/-- Puts a load on the list. -/
-def noted (m : Mem n c w) (a : Access) (h : a.Inside n.toNat c.toNat w.toNat) : Mem n c w where
-  before := m.before
-  now := m.now
-  log := a :: m.log
-  rounds := m.rounds
-  inside := by
-    intro b hb
-    cases hb with
-    | head => exact h
-    | tail _ hb => exact m.inside b hb
-  honest :=
-    ⟨fun p hp => (m.honest.1 p hp).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩,
-      fun i hi => (m.honest.2 i hi).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩⟩
 
 /-- Says that `length` bytes of the input from `i` are about to be loaded. Nothing happens
 when it runs. -/
@@ -169,27 +92,6 @@ def outputWord (m : @& Mem n c w) (_o : @& Output c) (i : UInt64)
 def workWord (m : @& Mem n c w) (i : UInt64)
     (_h : m.log.head? = some ⟨.work, false, 8 * i.toNat, 8⟩) : UInt64 :=
   m.now.work i.toNat
-
-/-- What a store of some bytes of the output leaves. -/
-def stored (m : Mem n c w) (i : UInt64) (length : Nat) (byte : Nat → UInt8)
-    (h : i.toNat + length ≤ c.toNat) : Mem n c w where
-  before := m.before
-  now := { m.now with output := fun p =>
-    if i.toNat ≤ p ∧ p < i.toNat + length then byte (p - i.toNat) else m.now.output p }
-  log := ⟨.output, true, i.toNat, length⟩ :: m.log
-  rounds := m.rounds
-  inside := by
-    intro b hb
-    cases hb with
-    | head => exact h
-    | tail _ hb => exact m.inside b hb
-  honest := by
-    refine ⟨fun p hp => ?_, fun j hj =>
-      (m.honest.2 j hj).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩⟩
-    by_cases e : i.toNat ≤ p ∧ p < i.toNat + length
-    · exact ⟨_, .head _, rfl, rfl, e⟩
-    · simp only [ite_eq_right e] at hp
-      exact (m.honest.1 p hp).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩
 
 /-- Stores the lowest byte of `v` at byte `i` of the output. -/
 @[extern c inline "(((uint8_t *)#5)[#6] = (uint8_t)#7, #4)"]
@@ -278,50 +180,6 @@ def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
 One core calls another on part of its memory. The other one sees an input, an output region and a work
 area of its own, and its record starts empty. When it is done, what it stored and its record
 become the lender's, with each access where it falls in the lender's memory. -/
-
-/-- What `m` is once a core gave back `r`, which ran on part of it. Bytes and words that it stored to are
-as it left them, and the others as they were. Its input began at byte `start` of `source`,
-and its work area at word `base`. -/
-noncomputable def returned {n' c' w' : UInt64} (m : Mem n c w) (source : Region) (start base : Nat)
-    (r : Mem n' c' w')
-    (hs : source = .input ∧ start + n'.toNat ≤ n.toNat ∨
-      source = .output ∧ start + n'.toNat ≤ c.toNat)
-    (hc : c'.toNat ≤ c.toNat) (hw : base + w'.toNat ≤ w.toNat) : Mem n c w where
-  before := m.before
-  now := open Classical in {
-    output := fun p =>
-      if ∃ a ∈ r.log, a.region = .output ∧ a.store ∧ a.Covers p then r.now.output p
-      else m.now.output p
-    work := fun j =>
-      if base ≤ j ∧ ∃ a ∈ r.log, a.region = .work ∧ a.store ∧ ∃ p, a.Covers p ∧ p / 8 = j - base then
-        r.now.work (j - base)
-      else m.now.work j }
-  log := r.log.map (·.placed source start base) ++ m.log
-  rounds := m.rounds + r.rounds
-  inside := by
-    intro b hb
-    rcases List.mem_append.mp hb with hb | hb
-    · obtain ⟨⟨region, store, first, length⟩, ha, rfl⟩ := List.mem_map.mp hb
-      have h := r.inside _ ha
-      cases region <;> cases store <;> rcases hs with ⟨rfl, hs⟩ | ⟨rfl, hs⟩ <;>
-        simp only [Access.placed, Access.Inside] at h ⊢ <;> omega
-    · exact m.inside b hb
-  honest := by
-    refine ⟨fun p hp => ?_, fun j hj => ?_⟩
-    · dsimp only at hp
-      split at hp
-      · next h =>
-        obtain ⟨⟨region, store, first, length⟩, ha, rfl, h1, h2⟩ := h
-        exact ⟨_, List.mem_append_left _ (List.mem_map_of_mem ha), rfl, h1, h2⟩
-      · exact (m.honest.1 p hp).imp fun _ ⟨ha, h⟩ => ⟨List.mem_append_right _ ha, h⟩
-    · dsimp only at hj
-      split at hj
-      · next h =>
-        obtain ⟨hb, ⟨region, store, first, length⟩, ha, rfl, h1, p, ⟨h2, h3⟩, h4⟩ := h
-        refine ⟨_, List.mem_append_left _ (List.mem_map_of_mem ha), rfl, h1, 8 * base + p, ?_, ?_⟩
-        · simp only [Access.placed, Access.Covers] at h2 h3 ⊢; omega
-        · omega
-      · exact (m.honest.2 j hj).imp fun _ ⟨ha, h⟩ => ⟨List.mem_append_right _ ha, h⟩
 
 /-- The memory that another core gets: the output region up to some byte, and the work area from word
 `base`. -/

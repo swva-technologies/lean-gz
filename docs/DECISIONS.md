@@ -33,6 +33,8 @@ so. Numbers are never reused.
 | D24 | CI holds all three measurements of the real kernel to the budget of D16, beside the Rust version with unaligned loads | Default, within D16 |
 | D25 | CRC-32 moves each word of the input to four later places, by the method of Chorba. It has no tables, and does not use the processor's CRC32 instructions | Maintainer, 25 December 2026, from measurements |
 | D26 | Lean is 4.37.1, and was 4.28.0 before | Maintainer, 25 December 2026 |
+| D27 | The Lean files are laid out by unit: a directory for each thing that is specified, with `Spec`, `Impl`, `Refinement` and `Theorems`. A gate checks the imports, and another that only `Impl` has code | Maintainer, 26 December 2026 |
+| D28 | The specification does not run. Tests run a copy of it that is compiled for them | Maintainer, 26 December 2026, with the map of D27 |
 
 ## D7: How bounds and work are stated
 
@@ -146,7 +148,7 @@ buffer is filled from that word, without a loop over single bytes.
 `in_bounds` promises that a load of the output reads only bytes that these calls wrote. A proof of that at
 each load would need the whole list of stores there, and would make the core's code carry the
 invariant. So the load itself takes a proof that it is inside the region, as each other load
-does. `Backed`, in `Refinement/Memory.lean`, then says of the recorded list that every loaded byte
+does. `Backed`, in `Memory/Refinement.lean`, then says of the recorded list that every loaded byte
 was stored before, and the proof of each copy keeps it.
 
 ## D20: Copies end where they should
@@ -168,7 +170,7 @@ used as they are, and the bounds and the work of the whole follow.
 While memory is lent there are two addresses into it. That is right only if the lender leaves it alone, and
 the type system does not say so. The audit of the compiled form does: between lending and giving back it
 allows calls that do not name the lent memory, and nothing else. The six one-line C texts for this join the
-trusted ones, and nothing outside `Memory.lean` can use them alone.
+trusted ones, and nothing outside `Memory/Impl.lean` can use them alone.
 
 ## D22: When the checksum is computed
 
@@ -234,3 +236,34 @@ with 4.28.0.
 Two things follow. Odo can import the theorems only once it uses 4.37.1 itself, because Lean does not load the
 compiled files of another version. And Lean now keeps lists of axioms in its compiled files. The audit does not
 use them: it walks the proofs.
+
+## D27: One directory for each thing that is specified
+
+Before, a directory held one kind of file for the whole library, and what belongs to one thing was in five
+places. 88 definitions outside the cores had compiled code, and 47 theorems were behind the
+code in the import graph. Now a reader of a promise opens one `Spec` file and those that it imports, and the audit makes
+sure that no code and no proof is among them.
+
+`LeanGzAudit/Roles.lean` says which file holds what, and holds the list of the modules that have not
+moved. `LeanGzAudit/Layout.lean` reads the modules and their imports from Lean's environment.
+`LeanGzAudit/Compiled.lean` reads the compiled form of every module, and refuses code outside an `Impl` file. Code that Lean makes for a type
+is allowed: its fields, the choice between its constructors, and the instances that it derives. So is
+that of a tactic, and of the lemmas about a `match`.
+
+Three things follow from the rules:
+
+- **Theorems that a definition needs stay beside it.** A recursion of the specification needs a proof that it
+  ends, so those lemmas are in `Spec` files.
+- **What only a proof uses is in `Refinement`,** definitions included. They are `noncomputable`.
+- **`Theorems` is small.** Most of what was proved about the specification alone is used by a refinement.
+
+## D28: The specification does not run
+
+A definition that is compiled could be linked in place of the code that is proved. So those of the specification are
+`noncomputable`. The examples, the comparison with zlib and the replay still need to run them.
+`compile_specifications`, in `LeanGzAudit/SpecCopies.lean`, makes code for a definition from the
+equation that Lean proved of it, and has a test's code use that where it names the definition. `Specifications.lean`
+lists what the tests run.
+
+Nothing new is trusted for the proofs. For the tests, as before, Lean's compiler has to be right about these
+definitions. The replay's inputs and answers are the same bytes as before the change.

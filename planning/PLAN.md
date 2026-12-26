@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (25 December 2026, version 0.7.0):** steps 1 to 6 are merged, and step 7, the gate on speed and the
-hand-back, is in review. It is the last. Nothing runs in a product yet.
+**Status (26 December 2026, version 0.8.0):** steps 1 to 7 are merged, and row 8.1 of step 8, the layout by unit, is in
+review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -11,15 +11,17 @@ merged. A row uses only rows above it.
 
 | Path | Holds |
 |---|---|
-| `lean/LeanGz/Spec/` | what the formats mean: definitions that run |
-| `lean/LeanGz/Promises.lean` | **start here:** every theorem, as a statement |
-| `lean/LeanGz/Theorems/` | proofs about the specification alone |
-| `lean/LeanGz/Core/` | the code that runs. `Memory.lean` holds the trusted loads and stores, and the two shared loops |
-| `lean/LeanGz/Refinement/` | proofs that a core does what its specification says. `Calls.lean` takes any decoder from one call to `Decoder.Keeps` |
+| `lean/LeanGz/Memory/` | the record of loads and stores that the promises speak of. `Impl.lean` holds the trusted loads and stores, and the two shared loops |
+| `lean/LeanGz/Decoder/` | **start here:** what every decoder promises. `Refinement.lean` takes any decoder from one call to `Decoder.Keeps` |
+| `lean/LeanGz/Bits/`, `Words/` | reading bits, and lemmas on machine words |
+| `lean/LeanGz/Promises.lean` | **then here:** the other promises, as statements |
+| `lean/LeanGz/Spec/`, `Core/`, `Refinement/`, `Theorems/` | what has not moved yet: what the formats mean, the code that runs, the proofs that it does what the specification says, and proofs about the specification alone |
 | `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
 | `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
-| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the two shared loops, or uses memory that it lent |
+| `lean/LeanGzAudit/Layout.lean`, `Roles.lean` | fails the build if a file is outside the layout or imports what its role may not |
+| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the two shared loops, uses memory that it lent, or if anything but an `Impl` file has code |
 | `lean/LeanGzAudit/Consistent.lean` | a proof that no list of promises contradicts itself |
+| `lean/LeanGzAudit/Specifications.lean`, `SpecCopies.lean` | the specification, compiled for the tests that run it |
 | `lean/LeanGzAudit/Examples.lean` | small runs, checked at build time |
 | `lean/Answers.lean` | prints the specification's answers, for `compare_zlib.py` |
 | `lean/Vectors.lean` | makes streams, changes streams of real files, and prints the specification's answers for the test program |
@@ -180,7 +182,7 @@ arm64 kernel the core takes 0.81 times the instructions of the direct Rust versi
 | `Blocks.lean`, `Dynamic.lean` | each kind of header leaves the state that its block starts from |
 | `Rounds.lean` | the outer loop reaches the end, a refusal or the limit, and its rounds are paid for |
 | `SameCall.lean` | the record of what memory held before a call is never changed |
-| `Inflate.lean` | `inflate_keeps`, with `Calls.lean` for many calls |
+| `Inflate.lean` | `inflate_keeps`, with `Decoder/Refinement.lean` for many calls |
 
 ## Step 6. Gzip
 
@@ -196,7 +198,7 @@ of them were the checksum's, until step 7. A call takes at most 896 bytes of sta
 
 | File | Shows that |
 |---|---|
-| `Lending.lean` | what another core did to a part of the memory is what it did to the whole |
+| `Memory/Refinement.lean` | what another core did to a part of the memory is what it did to the whole |
 | `Header.lean` | the header is accepted, refused and measured as `headerLength` says |
 | `Gzip.lean` | the checksum and the trailer are right after every call, and `gunzip_keeps` |
 
@@ -221,6 +223,22 @@ the kernel took 17.7% fewer instructions than in step 6. With Lean 4.37.1 (decis
 |---|---|
 | `Fold.lean` | a word can move to four later places, and whole words then give the specification's state |
 | `Crc32.lean` | the three loops do that, and `crc32_keeps` |
+
+## Step 8. One directory for each thing that is specified
+
+Decision D27 has the rules. No statement, proof or core changes, apart from imports, `noncomputable`, and one
+instance of the specification that Lean could not mark so as it was written. The list of modules that have not
+moved is in `LeanGzAudit/Roles.lean`.
+
+| Row | Work | Done when |
+|---|---|---|
+| 8.1 | `Memory`, `Decoder`, `Bits` and `Words`; the audits of the layout and of where code is; the specification compiled for tests only | each audit refuses its planted faults, and 31 modules are left on the list |
+| 8.2 | `Crc32`, `Copy` and `Codes` | 20 are left |
+| 8.3 | `Inflate`, `Gzip` and `Encoder`. `Promises.lean` and the list go. `CLAUDE.md` states the layout, and `HANDBACK.md` says which imports of Odo change | no list is left |
+
+**Row 8.1:** every theorem has the statement it had, every core compiles to the same instructions, and the replay
+has the same inputs and answers. A clean `lake build LeanGz` on four processors took 52.0 s and 48.3 s before, and
+54.8 s and 52.7 s after. So there is no gain, and perhaps a loss of a few seconds.
 
 ## What is trusted
 

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Spec.Refusal
+import LeanGz.Decoder.Spec
 
 /-!
 # Reading bits
@@ -15,26 +15,26 @@ namespace LeanGz
 abbrev Bits := List Bool
 
 /-- The bits of a byte, lowest first. -/
-def bitsOfByte (b : UInt8) : Bits := (List.range 8).map b.toNat.testBit
+noncomputable def bitsOfByte (b : UInt8) : Bits := (List.range 8).map b.toNat.testBit
 
 /-- The bits of some bytes. -/
-def bitsOf (bytes : List UInt8) : Bits := bytes.flatMap bitsOfByte
+noncomputable def bitsOf (bytes : List UInt8) : Bits := bytes.flatMap bitsOfByte
 
 /-- The number that some bits make, lowest first. -/
-def numberOf : Bits → Nat
+noncomputable def numberOf : Bits → Nat
   | [] => 0
   | b :: rest => b.toNat + 2 * numberOf rest
 
 /-- Reads a number of `n` bits. -/
-def takeNumber (n : Nat) (bits : Bits) : Except Refusal (Nat × Bits) :=
+noncomputable def takeNumber (n : Nat) (bits : Bits) : Except Refusal (Nat × Bits) :=
   let taken := bits.take n
   if taken.length < n then .error .truncated else .ok (numberOf taken, bits.drop n)
 
 /-- Skips to the next byte boundary. -/
-def align (bits : Bits) : Bits := bits.drop (bits.length % 8)
+noncomputable def align (bits : Bits) : Bits := bits.drop (bits.length % 8)
 
 /-- Reads `n` whole bytes, from a byte boundary. -/
-def takeBytes : Nat → Bits → Except Refusal (List UInt8 × Bits)
+noncomputable def takeBytes : Nat → Bits → Except Refusal (List UInt8 × Bits)
   | 0, bits => .ok ([], bits)
   | n + 1, bits => do
     let (byte, bits) ← takeNumber 8 bits
@@ -66,5 +66,10 @@ theorem takeBytes_shorter {n : Nat} {l : List UInt8} {bits rest : Bits}
         omega
 
 theorem align_length (bits : Bits) : (align bits).length ≤ bits.length := by simp [align]
+
+/-- A number of several bytes, lowest first. -/
+noncomputable def littleEndian : List UInt8 → Nat
+  | [] => 0
+  | b :: rest => b.toNat + 256 * littleEndian rest
 
 end LeanGz

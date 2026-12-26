@@ -15,8 +15,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let generator = root.join("lean/Vectors.lean");
     let script = here.join("image.ld");
     for input in [
-        &root.join("lean/LeanGz/Spec"),
-        &root.join("lean/LeanGz/Promises.lean"),
+        &root.join("lean/LeanGz"),
+        &root.join("lean/LeanGzAudit"),
         &generator,
         &script,
     ] {

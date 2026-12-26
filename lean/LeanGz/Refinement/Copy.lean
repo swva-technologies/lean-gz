@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Copy
-import LeanGz.Refinement.Memory
+import LeanGz.Memory.Refinement
 
 /-!
 # What the copies leave

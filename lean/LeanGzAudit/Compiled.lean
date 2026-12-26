@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
 import Lean
 import LeanGz
+import LeanGzAudit.Roles
 
 /-!
 # Audit of what the cores compile to
@@ -22,6 +23,9 @@ allowed, and anything this file does not recognise is refused:
 
 It starts from the exported functions, since nothing else is linked: the build links
 each core by itself and drops the rest.
+
+It also fails if anything outside an `Impl` file has code, whether or not a core reaches it. So what runs
+is where a reader looks for it, and a specification or a proof is never run by mistake.
 -/
 
 namespace LeanGzAudit
@@ -70,7 +74,7 @@ def wordOperations : List Name :=
 
 /-- A private definition of the memory's module. -/
 def lending (name : Name) : Name :=
-  mkPrivateNameCore `LeanGz.Core.Memory (``Core.Mem ++ name)
+  mkPrivateNameCore `LeanGz.Memory.Impl (``Core.Mem ++ name)
 
 /-- What lends a memory. -/
 def lend : Name := lending `lend
@@ -225,5 +229,45 @@ run_cmd do
     throwError m!"compiled-core audit failed:\n{"\n".intercalate wrong}"
   logInfo m!"compiled-core audit: {exported.length} exported calls reach {size} functions, \
     with no allocation, no reference count and no loop but the two shared ones"
+
+/-- Whether Lean makes this code by itself for a type, a tactic or a proof about a `match`, wherever
+that stands: a field, a choice between constructors, or an instance that the type derives. Nobody
+wrote it, and `noncomputable` cannot take it away. -/
+def isLeansOwn (env : Environment) (types : Array Name) (f : Name) : CoreM Bool := do
+  -- The compiler names what it takes out of a function after that function.
+  let mut owner := f
+  while !env.contains owner && !owner.isAnonymous do owner := owner.getPrefix
+  if let .str (.str _ choice) "splitter" := owner then
+    if choice.startsWith "match_" then return true
+  if Meta.isMatcherCore env owner || env.isProjectionFn owner || isAuxRecursor env owner ||
+      isNoConfusion env owner then
+    return true
+  if let some info := env.find? owner then
+    if info.type.isConstOf ``ParserDescr || info.type.isConstOf ``Macro then return true
+  let some place ← findDeclarationRanges? owner
+    | return types.any fun type => [`ctorIdx, `ofNat].any fun n => (type ++ n).isPrefixOf owner
+  types.anyM fun type => do
+    let some whole ← findDeclarationRanges? type | return false
+    return whole.range.pos.line ≤ place.range.pos.line && place.range.endPos.line ≤ whole.range.endPos.line
+
+run_cmd do
+  let env ← getEnv
+  let mut misplaced : Array String := #[]
+  let mut inPlace : Nat := 0
+  for h : i in [0:env.header.moduleNames.size] do
+    let name := env.header.moduleNames[i]
+    unless name.getRoot == `LeanGz do continue
+    let code := (declMapExt.getModuleEntries env i).filter (· matches .fdecl ..)
+    if roleOf? name == some .impl then
+      inPlace := inPlace + code.size
+      continue
+    let types := env.header.moduleData[i]!.constNames.filter (env.find? · matches some (.inductInfo _))
+    for f in code do
+      unless ← liftCoreM (isLeansOwn env types f.name) do
+        misplaced := misplaced.push s!"{f.name} has code, but {name} is no `Impl` file"
+  if inPlace == 0 then throwError "no code found: the audit read nothing"
+  unless misplaced.isEmpty do
+    throwError m!"compiled-core audit failed:\n{"\n".intercalate misplaced.toList}"
+  logInfo m!"compiled-core audit: all {inPlace} functions are in `Impl` files"
 
 end LeanGzAudit

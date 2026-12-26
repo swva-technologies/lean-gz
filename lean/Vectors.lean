@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Promises
+import LeanGzAudit.Specifications
 
 /-!
 Prints what the specification answers for inputs made from a fixed seed, for the core that its

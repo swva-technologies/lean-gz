@@ -83,7 +83,7 @@ theorem readBlocks_extends (capacity : Nat) (bits : Bits) (out : Array UInt8) :
 /-! ## Going on -/
 
 /-- What follows a block: the end, if it was the last one, and otherwise other blocks. -/
-def afterBlock (capacity : Nat) (last : Bool) : Decoded → Decoded
+noncomputable def afterBlock (capacity : Nat) (last : Bool) : Decoded → Decoded
   | (out, .error why) => (out, .error why)
   | (out, .ok rest) => if last then (out, .ok rest) else readBlocks capacity rest out
 

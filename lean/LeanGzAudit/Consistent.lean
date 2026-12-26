@@ -18,7 +18,7 @@ open LeanGz
 def already (first : Bool) (m : Memory) : Nat := if first then 0 else (m.work 0).toNat
 
 /-- A decoder that looks up its answer in the specification. -/
-def standIn (spec : Nat → List UInt8 → Result) : Decoder where
+noncomputable def standIn (spec : Nat → List UInt8 → Result) : Decoder where
   workWords := 1
   call first input capacity limit before :=
     let r := spec capacity input

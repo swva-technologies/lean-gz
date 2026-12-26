@@ -11,8 +11,10 @@ import LeanGz.Theorems.RoundTrip
 
 A gzip and DEFLATE decoder, proved correct on every input.
 
-`Spec` says what the formats mean, as definitions that run. `Promises` states every theorem
-the project exists to prove: read it first. `Theorems` proves facts about the
-specification. `Core` is the code that runs, and `Refinement` proves that it does what `Spec`
-says.
+Each directory here is a unit: one thing that is specified, or a proof about several. `Spec` says what it
+means and what is promised of it, `Impl` is the code that runs, `Refinement` proves that the code does what
+`Spec` says, and `Theorems` holds what else is proved. `LeanGzAudit.Layout` checks who may import whom.
+
+`Core`, `Refinement`, `Spec`, `Theorems` and `Promises` hold what has not moved into a unit yet. `Promises` and
+`Decoder.Spec` state every theorem the project exists to prove: read them first.
 -/

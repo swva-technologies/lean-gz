@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Inflate
-import LeanGz.Refinement.Memory
+import LeanGz.Memory.Refinement
 
 /-!
 # A call keeps what it knows of the memory before it
@@ -14,41 +14,6 @@ call left.
 namespace LeanGz.Core
 
 variable {n c w : UInt64} {α : Type} {b : Memory} {Q : α → Prop} {m : Mem n c w}
-
-/-- The call that left this memory began with `b`. -/
-abbrev Began (b : Memory) (m : Mem n c w) : Prop := m.before = b
-
-/-- What a round leaves began as `b`, or its result is good. -/
-def Round.From {known : Known} {left : UInt64} (b : Memory) (Q : α → Prop) :
-    Round n c w known α left → Prop
-  | .again _ _ _ _ m _ => m.before = b
-  | .stop result => Q result
-
-theorem loop_from {known : Known}
-    {round : (left a b d e : UInt64) → Mem n c w → left ≠ 0 → known left a b d e →
-      Round n c w known α (left - 1)}
-    {done : (a b d e : UInt64) → Mem n c w → known 0 a b d e → α} {left x y d e : UInt64}
-    (hm : m.before = b) (h : known left x y d e)
-    (step : ∀ left x y d e m h0 h, m.before = b → (round left x y d e m h0 h).From b Q)
-    (out : ∀ x y d e m h, m.before = b → Q (done x y d e m h)) :
-    Q (loop known left x y d e m h round done) := by
-  refine loop_rule (fun _ _ _ _ _ m => m.before = b) Q ?_ out h hm
-  intro left x y d e m h0 h hm
-  have := step left x y d e m.tick h0 h hm
-  revert this
-  generalize round left x y d e m.tick h0 h = r
-  cases r <;> exact id
-
-theorem before_noteOutput (m : Mem n c w) (i k : UInt64) (h) : (m.noteOutput i k h).before = m.before :=
-  rfl
-
-/-- Follows a function to its ends. -/
-macro "follow" : tactic => `(tactic| (
-  try simp only [Mem.withWork_eq, Mem.withByte, Mem.withWord, Mem.withOutputByte, Mem.withOutputWord]
-  repeat' first
-    | assumption
-    | split
-    | (intros; assumption)))
 
 theorem copyWords_from (hm : m.before = b) (t : Input n) (out : Output c) (count i o : UInt64) (h) :
     (copyWords t out count i o m h).before = b := by

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Spec.Gzip
+import LeanGzAudit.Specifications
 
 /-!
 # The specification's answers

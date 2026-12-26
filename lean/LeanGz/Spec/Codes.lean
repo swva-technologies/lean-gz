@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Spec.Bits
+import LeanGz.Bits.Spec
 
 /-!
 # Codes given by their lengths
@@ -11,22 +11,22 @@ word, 0 for a symbol that has none.
 namespace LeanGz
 
 /-- The longest code word of any alphabet. -/
-def longestWord : Nat := 15
+noncomputable def longestWord : Nat := 15
 
 /-- How many symbols have a word of `n` bits: the RFC's `bl_count`, where no word has 0. -/
-def countOf (lengths : List Nat) (n : Nat) : Nat := if n = 0 then 0 else lengths.count n
+noncomputable def countOf (lengths : List Nat) (n : Nat) : Nat := if n = 0 then 0 else lengths.count n
 
 /-- The value of the first word of `n` bits: the RFC's `next_code`, before step 3. -/
-def firstWord (lengths : List Nat) : Nat → Nat
+noncomputable def firstWord (lengths : List Nat) : Nat → Nat
   | 0 => 0
   | n + 1 => 2 * (firstWord lengths n + countOf lengths n)
 
 /-- The `n` bits of a value, highest first: the order in which a code word is stored. -/
-def wordBits (n value : Nat) : Bits := (List.range n).map fun i => value.testBit (n - 1 - i)
+noncomputable def wordBits (n value : Nat) : Bits := (List.range n).map fun i => value.testBit (n - 1 - i)
 
 /-- The word of a symbol: words of one length have consecutive values, in the order of
 their symbols. -/
-def wordOf (lengths : List Nat) (symbol : Nat) : Bits :=
+noncomputable def wordOf (lengths : List Nat) (symbol : Nat) : Bits :=
   let n := lengths.getD symbol 0
   wordBits n (firstWord lengths n + (lengths.take symbol).count n)
 
@@ -34,18 +34,18 @@ def wordOf (lengths : List Nat) (symbol : Nat) : Bits :=
 abbrev Code := List (Bits × Nat)
 
 /-- The code that some lengths give. -/
-def codeOf (lengths : List Nat) : Code :=
+noncomputable def codeOf (lengths : List Nat) : Code :=
   ((List.range lengths.length).filter (lengths.getD · 0 ≠ 0)).map fun s => (wordOf lengths s, s)
 
 /-- What is left of a code after one bit: the words that start with it, without it. -/
-def Code.after (bit : Bool) (code : Code) : Code :=
+noncomputable def Code.after (bit : Bool) (code : Code) : Code :=
   code.filterMap fun
     | (b :: word, s) => if b = bit then some (word, s) else none
     | ([], _) => none
 
 /-- Reads one symbol, a bit at a time. It refuses as soon as no word can match, and asks
 for a bit only while one still can. -/
-def Code.read (code : Code) : Bits → Except Refusal (Nat × Bits)
+noncomputable def Code.read (code : Code) : Bits → Except Refusal (Nat × Bits)
   | [] => if code.isEmpty then .error .badSymbol else .error .truncated
   | bit :: rest =>
     let left := code.after bit
@@ -67,7 +67,7 @@ theorem Code.read_shorter {code : Code} {bits rest : Bits} {s : Nat}
       · have := ih h; simp only [List.length_cons]; omega
 
 /-- How much of all possible words of 15 bits a set of lengths takes up. -/
-def used (lengths : List Nat) : Nat :=
+noncomputable def used (lengths : List Nat) : Nat :=
   ((List.range (longestWord + 1)).map fun n => countOf lengths n * 2 ^ (longestWord - n)).sum
 
 /-- Every sequence of bits starts with exactly one word: the lengths ask for neither too
@@ -79,8 +79,9 @@ and a single one of one bit. -/
 def FewDistances (lengths : List Nat) : Prop :=
   ∀ n ∈ lengths, n = 0 ∨ n = 1 ∧ lengths.count 1 = 1
 
-instance (lengths : List Nat) : Decidable (Complete lengths) := inferInstanceAs (Decidable (_ = _))
-instance (lengths : List Nat) : Decidable (FewDistances lengths) :=
-  inferInstanceAs (Decidable (∀ n ∈ lengths, _))
+noncomputable instance (lengths : List Nat) : Decidable (Complete lengths) :=
+  inferInstanceAs (Decidable (_ = _))
+noncomputable instance (lengths : List Nat) : Decidable (FewDistances lengths) := by
+  unfold FewDistances; infer_instance
 
 end LeanGz

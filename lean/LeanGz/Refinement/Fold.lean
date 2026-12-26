@@ -1,6 +1,8 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Crc32
-import LeanGz.Refinement.Memory
+import LeanGz.Memory.Refinement
+import LeanGz.Spec.Crc32
+import LeanGz.Words.Refinement
 
 /-!
 # Moving a word of the input keeps its checksum
@@ -87,7 +89,7 @@ theorem moved (v : UInt64) :
 section
 attribute [local irreducible] wordStep
 /-- The state after some words, where `a` to `f` are still to be added to the first five. -/
-def run : (a b d e f : UInt64) → List UInt64 → UInt64
+noncomputable def run : (a b d e f : UInt64) → List UInt64 → UInt64
   | a, _, _, _, _, [] => a
   | a, b, d, e, f, w :: ws => run (b ^^^ wordStep (a ^^^ w)) d e f 0 ws
 
@@ -167,7 +169,7 @@ theorem byteStep_eq (x : UInt32) (b : UInt8) :
   simp only [byteStep, crcByte, bit]
 
 /-- The steps for so many bytes. -/
-def steps : Nat → UInt64 → UInt64
+noncomputable def steps : Nat → UInt64 → UInt64
   | 0, x => x
   | k + 1, x => steps k (byteStep x)
 
@@ -216,7 +218,7 @@ theorem wordStep_eq (l : List UInt8) (hl : l.length = 8) (c : UInt32) (v : UInt6
   rw [← steps_eq l c v (by omega) hv, hl]; rfl
 
 /-- The words that `k` groups of eight bytes make. -/
-def wordsOf (l : List UInt8) : Nat → List UInt64
+noncomputable def wordsOf (l : List UInt8) : Nat → List UInt64
   | 0 => []
   | k + 1 => .ofNat (littleEndian (l.take 8)) :: wordsOf (l.drop 8) k
 

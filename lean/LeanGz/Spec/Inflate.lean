@@ -20,15 +20,15 @@ structure Codes where
   distances : Code
 
 /-- The fixed codes (section 3.2.6). -/
-def fixedCodes : Codes where
+noncomputable def fixedCodes : Codes where
   literals := codeOf (.replicate 144 8 ++ .replicate 112 9 ++ .replicate 24 7 ++ .replicate 8 8)
   distances := codeOf (.replicate 32 5)
 
 /-- The order in which the lengths of the code length code are sent. -/
-def lengthOrder : List Nat := [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+noncomputable def lengthOrder : List Nat := [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
 /-- Reads `n` numbers of three bits. -/
-def takeThrees : Nat → Bits → Except Refusal (List Nat × Bits)
+noncomputable def takeThrees : Nat → Bits → Except Refusal (List Nat × Bits)
   | 0, bits => .ok ([], bits)
   | n + 1, bits => do
     let (first, bits) ← takeNumber 3 bits
@@ -37,7 +37,7 @@ def takeThrees : Nat → Bits → Except Refusal (List Nat × Bits)
 
 /-- Reads the rest of `total` code lengths, after those in `done`. A repeat may run from
 the first alphabet into the second, but not past the end. -/
-def readLengths (code : Code) (total : Nat) (done : List Nat) (bits : Bits) :
+noncomputable def readLengths (code : Code) (total : Nat) (done : List Nat) (bits : Bits) :
     Except Refusal (List Nat × Bits) :=
   if done.length = total then .ok (done, bits)
   else match _h : code.read bits with
@@ -62,7 +62,7 @@ decreasing_by
 
 /-- How many lengths a dynamic block sends: for literals and lengths, for distances, and
 for the length code. More than 286 of the first is refused. -/
-def readCounts (bits : Bits) : Except Refusal ((Nat × Nat × Nat) × Bits) := do
+noncomputable def readCounts (bits : Bits) : Except Refusal ((Nat × Nat × Nat) × Bits) := do
   let (literals, bits) ← takeNumber 5 bits
   let (distances, bits) ← takeNumber 5 bits
   let (lengths, bits) ← takeNumber 4 bits
@@ -71,7 +71,7 @@ def readCounts (bits : Bits) : Except Refusal ((Nat × Nat × Nat) × Bits) := d
 
 /-- The code in which the lengths of the other two are written, from the first `n` of its
 own lengths in the order they are sent. It must be complete. -/
-def readLengthCode (n : Nat) (bits : Bits) : Except Refusal (Code × Bits) := do
+noncomputable def readLengthCode (n : Nat) (bits : Bits) : Except Refusal (Code × Bits) := do
   let (sent, bits) ← takeThrees n bits
   let lengths := (List.range 19).map fun s => sent.getD (lengthOrder.idxOf s) 0
   if Complete lengths then .ok (codeOf lengths, bits) else .error .badCodeLengths
@@ -79,14 +79,14 @@ def readLengthCode (n : Nat) (bits : Bits) : Except Refusal (Code × Bits) := do
 /-- The codes that some lengths give, if they are acceptable: there is a word for the end
 of the block, the first code is complete, and the second is complete or one of the two
 exceptions. -/
-def codesOf (literals distances : List Nat) : Except Refusal Codes :=
+noncomputable def codesOf (literals distances : List Nat) : Except Refusal Codes :=
   if literals.getD 256 0 ≠ 0 ∧ Complete literals ∧
       (Complete distances ∨ FewDistances distances) then
     .ok ⟨codeOf literals, codeOf distances⟩
   else .error .badCodeLengths
 
 /-- Reads the codes of a dynamic block (section 3.2.7). -/
-def readCodes (bits : Bits) : Except Refusal (Codes × Bits) := do
+noncomputable def readCodes (bits : Bits) : Except Refusal (Codes × Bits) := do
   let ((literals, distances, lengths), bits) ← readCounts bits
   let (lengthCode, bits) ← readLengthCode lengths bits
   let (all, bits) ← readLengths lengthCode (literals + distances) [] bits
@@ -171,20 +171,20 @@ theorem readCodes_shorter {codes : Codes} {bits rest : Bits}
 /-! ## Symbols and matches -/
 
 /-- For each symbol from 257 to 285, the shortest length and how many extra bits. -/
-def lengthTable : List (Nat × Nat) :=
+noncomputable def lengthTable : List (Nat × Nat) :=
   [(3, 0), (4, 0), (5, 0), (6, 0), (7, 0), (8, 0), (9, 0), (10, 0), (11, 1), (13, 1), (15, 1),
    (17, 1), (19, 2), (23, 2), (27, 2), (31, 2), (35, 3), (43, 3), (51, 3), (59, 3), (67, 4),
    (83, 4), (99, 4), (115, 4), (131, 5), (163, 5), (195, 5), (227, 5), (258, 0)]
 
 /-- For each symbol from 0 to 29, the shortest distance and how many extra bits. -/
-def distanceTable : List (Nat × Nat) :=
+noncomputable def distanceTable : List (Nat × Nat) :=
   [(1, 0), (2, 0), (3, 0), (4, 0), (5, 1), (7, 1), (9, 2), (13, 2), (17, 3), (25, 3), (33, 4),
    (49, 4), (65, 5), (97, 5), (129, 6), (193, 6), (257, 7), (385, 7), (513, 8), (769, 8),
    (1025, 9), (1537, 9), (2049, 10), (3073, 10), (4097, 11), (6145, 11), (8193, 12),
    (12289, 12), (16385, 13), (24577, 13)]
 
 /-- The number that entry `i` of a table stands for, with its extra bits. -/
-def readEntry (table : List (Nat × Nat)) (i : Nat) (bits : Bits) : Except Refusal (Nat × Bits) :=
+noncomputable def readEntry (table : List (Nat × Nat)) (i : Nat) (bits : Bits) : Except Refusal (Nat × Bits) :=
   match table[i]? with
   | none => .error .badSymbol
   | some (least, width) => do
@@ -192,7 +192,7 @@ def readEntry (table : List (Nat × Nat)) (i : Nat) (bits : Bits) : Except Refus
     return (least + extra, bits)
 
 /-- The length that a symbol from 257 on stands for, with its extra bits. -/
-def readLength (symbol : Nat) (bits : Bits) : Except Refusal (Nat × Bits) :=
+noncomputable def readLength (symbol : Nat) (bits : Bits) : Except Refusal (Nat × Bits) :=
   readEntry lengthTable (symbol - 257) bits
 
 /-- What a compressed block is made of. -/
@@ -206,14 +206,14 @@ inductive Item where
   deriving DecidableEq, Repr
 
 /-- Reads the rest of a match, after the symbol of its length. -/
-def readCopy (distances : Code) (symbol : Nat) (bits : Bits) : Except Refusal (Item × Bits) := do
+noncomputable def readCopy (distances : Code) (symbol : Nat) (bits : Bits) : Except Refusal (Item × Bits) := do
   let (length, bits) ← readLength symbol bits
   let (symbol, bits) ← distances.read bits
   let (distance, bits) ← readEntry distanceTable symbol bits
   return (.copy length distance, bits)
 
 /-- Reads one item. -/
-def readItem (codes : Codes) (bits : Bits) : Except Refusal (Item × Bits) :=
+noncomputable def readItem (codes : Codes) (bits : Bits) : Except Refusal (Item × Bits) :=
   match codes.literals.read bits with
   | .error why => .error why
   | .ok (symbol, bits) =>
@@ -223,7 +223,7 @@ def readItem (codes : Codes) (bits : Bits) : Except Refusal (Item × Bits) :=
 
 /-- Appends `length` bytes, each a copy of the one `distance` before it. The two ranges may
 overlap. -/
-def copyMatch (out : Array UInt8) (distance : Nat) : (length : Nat) → Array UInt8
+noncomputable def copyMatch (out : Array UInt8) (distance : Nat) : (length : Nat) → Array UInt8
   | 0 => out
   | length + 1 => copyMatch (out.push (out.getD (out.size - distance) 0)) distance length
 
@@ -274,7 +274,7 @@ Each function takes the bytes so far and returns them with those it adds, whethe
 it is refused. A match, or a stored block, that does not fit adds nothing. -/
 
 /-- The items of a compressed block, up to its end. -/
-def readItems (codes : Codes) (capacity : Nat) (bits : Bits) (out : Array UInt8) :
+noncomputable def readItems (codes : Codes) (capacity : Nat) (bits : Bits) (out : Array UInt8) :
     Array UInt8 × Except Refusal Bits :=
   match _h : readItem codes bits with
   | .error why => (out, .error why)
@@ -290,14 +290,14 @@ termination_by bits.length
 decreasing_by all_goals exact readItem_shorter _h
 
 /-- What a stored block holds, after its three header bits (section 3.2.4). -/
-def takeStored (bits : Bits) : Except Refusal (List UInt8 × Bits) := do
+noncomputable def takeStored (bits : Bits) : Except Refusal (List UInt8 × Bits) := do
   let (length, bits) ← takeNumber 16 (align bits)
   let (complement, bits) ← takeNumber 16 bits
   if length + complement ≠ 0xffff then throw .badStoredLength
   takeBytes length bits
 
 /-- One block of a type, after its three header bits. -/
-def readBlock (type capacity : Nat) (bits : Bits) (out : Array UInt8) :
+noncomputable def readBlock (type capacity : Nat) (bits : Bits) (out : Array UInt8) :
     Array UInt8 × Except Refusal Bits :=
   match type with
   | 0 => match takeStored bits with
@@ -352,7 +352,7 @@ theorem readBlock_shorter {type capacity : Nat} {bits rest : Bits} {out out' : A
   · cases h
 
 /-- Blocks, up to and including the one marked as the last. -/
-def readBlocks (capacity : Nat) (bits : Bits) (out : Array UInt8) :
+noncomputable def readBlocks (capacity : Nat) (bits : Bits) (out : Array UInt8) :
     Array UInt8 × Except Refusal Bits :=
   match _h : takeNumber 3 bits with
   | .error why => (out, .error why)
@@ -367,7 +367,7 @@ decreasing_by have := takeNumber_shorter _h; have := readBlock_shorter _h'; omeg
 /-- **What a DEFLATE stream means.** `input` starts with the stream, and may go on after it.
 At most `capacity` bytes come out. The input used is a whole number of bytes: what is left
 of the last one is ignored, as zlib does. -/
-def inflate (capacity : Nat) (input : List UInt8) : Result :=
+noncomputable def inflate (capacity : Nat) (input : List UInt8) : Result :=
   let (bytes, ending) := readBlocks capacity (bitsOf input) #[]
   ⟨bytes, ending.map fun rest => input.length - rest.length / 8⟩
 
