@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.Calls
+import LeanGz.Decoder.Refinement
 import LeanGz.Refinement.Rounds
 import LeanGz.Refinement.SameCall
 
@@ -16,7 +16,7 @@ open LeanGz.Core.Codes (size Step)
 variable {n c : UInt64}
 
 /-- What the specification makes of an input. -/
-abbrev wholeOf (capacity : Nat) (input : List UInt8) : Decoded := readBlocks capacity (bitsOf input) #[]
+noncomputable abbrev wholeOf (capacity : Nat) (input : List UInt8) : Decoded := readBlocks capacity (bitsOf input) #[]
 
 /-- What memory holds between two calls. -/
 def state : State := fun input capacity used written memory =>
@@ -135,7 +135,7 @@ theorem decode_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
         show 0 + owed _ ≤ _; unfold owed; split <;> omega)
 
 /-- What the caller reads in the work area after a call. -/
-def answerOf (work : Nat → UInt64) : Answer :=
+noncomputable def answerOf (work : Nat → UInt64) : Answer :=
   if work 3104 = 0 then .done (work 3105).toNat (work 3106).toNat
   else if work 3104 = 1 then .more (work 3106).toNat
   else .refused ((refusalOf (work 3104)).getD .truncated)
@@ -148,7 +148,7 @@ open Core Core.Inflate
 
 /-- The core that runs, as its caller sees it. The sizes that no caller can hand over are the
 only thing it does not pass on. -/
-def inflateDecoder : Decoder where
+noncomputable def inflateDecoder : Decoder where
   workWords := 3120
   call first input capacity limit before :=
     if h : input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then
@@ -159,7 +159,7 @@ def inflateDecoder : Decoder where
     else ⟨.refused .truncated, before, [], 0⟩
 
 /-- What the proof gives: less than the promise asks. The gzip decoder spends the rest. -/
-def Core.Inflate.spent : Budget := ⟨1024, 2, 6100⟩
+noncomputable def Core.Inflate.spent : Budget := ⟨1024, 2, 6100⟩
 
 /-- What `Ended` says, in the words of `OneCall`. -/
 theorem oneCall_of_ended {n c : UInt64} {input : List UInt8} {used written limit : Nat}

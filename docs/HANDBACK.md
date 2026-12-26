@@ -5,7 +5,9 @@ Everything that Odo needs to use Lean-gz: what to pin, what to call, what is pro
 
 ## Pin one commit
 
-Pin the commit that merged step 7 of the plan, version 0.7.0. Use the same one in Cargo and in Lake.
+Pin the commit that merged step 7 of the plan, version 0.7.0: `e53c6394cfa57f515b3234de3e56d9bb303a5332`. Step 8
+moves the Lean files, and what this page says of files is about the current ones. When step 8 is done, this page will
+name the commit to move to and the imports that change. Use the same one in Cargo and in Lake.
 
 | For | Name |
 |---|---|
@@ -30,8 +32,7 @@ rev = "<commit>"
 - The crates use nothing from outside and do not use each other.
 - Their build scripts run Lake, which checks the proofs and then compiles the cores. So a build needs Lean
   4.37.1 on `PATH`, and the first one takes minutes.
-- **Odo needs Lean 4.37.1 too before it can import the theorems.** On 2026-12-25 Odo, seLe4n and Cada use 4.28.0.
-  Lean does not load the compiled files of another version, and these proofs do not build with 4.28.0.
+- **Whatever imports the theorems needs Lean 4.37.1 too.** Odo, seLe4n and Cada use it since 25 December 2026. Lean does not load the compiled files of another version, and these proofs do not build with 4.28.0.
 - We built a small loader for `aarch64-unknown-none-softfloat` and a Lean package that uses
   `gunzip_keeps`, each with such a pin and outside this repository.
 - Odo's `scripts/check_dependency_policy.py` lists what may be used, so it needs an entry for Lean-gz.
@@ -123,7 +124,8 @@ wrong length. The Rust crates are the supported way in.
 | `bounded`, `bounded_together` | at most `1024 * input + 4 * output + 8192` rounds of loops, the last number for each call |
 | `resumable` | stopping between calls changes nothing |
 
-[`Promises.lean`](../lean/LeanGz/Promises.lean) has the statements, in plain numbers. The specification is
+[`Promises.lean`](../lean/LeanGz/Promises.lean) and
+[`Decoder/Spec.lean`](../lean/LeanGz/Decoder/Spec.lean) have the statements, in plain numbers. The specification is
 `LeanGz.gunzip : (capacity : Nat) → List UInt8 → Result`. The conditions that the statements carry are
 in the [plan](../planning/PLAN.md#conditions-the-statements-carry).
 
@@ -154,14 +156,14 @@ Of the specification and the statements:
 Of the code that runs:
 
 - **The compilers:** Lean's, clang in Lean's toolchain, Rust's, and the linkers.
-- **The loads and stores in [`Core/Memory.lean`](../lean/LeanGz/Core/Memory.lean).** Each is one line of C
+- **The loads and stores in [`Memory/Impl.lean`](../lean/LeanGz/Memory/Impl.lean).** Each is one line of C
   beside a Lean definition, and nothing proves that they agree. The evidence is review and the replay. Six
   of them lend memory to another core (decision D21).
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on.
 - **The step from a C function to the model's call.** The proofs are about `LeanGz.Core.Gzip.call`,
   `LeanGz.Core.Inflate.call` and `LeanGz.Core.Crc32.update`, on Lean values. That a pointer to the caller's
-  memory stands for such a value is by the design of `Memory.lean`, and the audit of the compiled form is
+  memory stands for such a value is by the design of `Memory/Impl.lean`, and the audit of the compiled form is
   what holds it.
 - **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
   The replay tests both.

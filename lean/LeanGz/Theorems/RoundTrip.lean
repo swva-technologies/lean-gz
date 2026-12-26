@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Bits.Theorems
 import LeanGz.Spec.Encode
 
 /-!
@@ -8,52 +9,6 @@ import LeanGz.Spec.Encode
 namespace LeanGz
 
 /-! ## Bits and bytes -/
-
-theorem length_bitsOfByte (b : UInt8) : (bitsOfByte b).length = 8 := by simp [bitsOfByte]
-
-theorem bitsOf_cons (b : UInt8) (l : List UInt8) : bitsOf (b :: l) = bitsOfByte b ++ bitsOf l := rfl
-
-theorem bitsOf_append (l l' : List UInt8) : bitsOf (l ++ l') = bitsOf l ++ bitsOf l' := by
-  simp [bitsOf]
-
-theorem length_bitsOf (l : List UInt8) : (bitsOf l).length = 8 * l.length := by
-  induction l with
-  | nil => rfl
-  | cons b l ih =>
-    rw [bitsOf_cons, List.length_append, length_bitsOfByte, ih, List.length_cons]
-    omega
-
-theorem numberOf_append (a b : Bits) :
-    numberOf (a ++ b) = numberOf a + 2 ^ a.length * numberOf b := by
-  induction a with
-  | nil => simp [numberOf]
-  | cons x a ih =>
-    simp only [List.cons_append, numberOf, ih, List.length_cons, Nat.pow_succ, Nat.mul_add]
-    rw [Nat.mul_comm (2 ^ a.length) 2, Nat.mul_assoc]; omega
-
-set_option maxRecDepth 4000 in
-theorem numberOf_bitsOfByte (b : UInt8) : numberOf (bitsOfByte b) = b.toNat := by
-  have all : ∀ n : Fin 256, numberOf ((List.range 8).map n.val.testBit) = n.val := by decide
-  exact all ⟨b.toNat, b.toNat_lt⟩
-
-theorem numberOf_bitsOf (l : List UInt8) : numberOf (bitsOf l) = littleEndian l := by
-  induction l with
-  | nil => rfl
-  | cons b l ih =>
-    rw [bitsOf_cons, numberOf_append, numberOf_bitsOfByte, length_bitsOfByte, ih]; rfl
-
-theorem takeNumber_append {n : Nat} (a rest : Bits) (h : a.length = n) :
-    takeNumber n (a ++ rest) = .ok (numberOf a, rest) := by
-  subst h; simp [takeNumber]
-
-theorem takeBytes_bitsOf (l : List UInt8) (rest : Bits) :
-    takeBytes l.length (bitsOf l ++ rest) = .ok (l, rest) := by
-  induction l with
-  | nil => rfl
-  | cons b l ih =>
-    simp only [List.length_cons, takeBytes, bitsOf_cons, List.append_assoc, bind, Except.bind,
-      takeNumber_append _ _ (length_bitsOfByte b), ih, numberOf_bitsOfByte, pure, Except.pure,
-      UInt8.ofNat_toNat]
 
 theorem length_littleBytes (n value : Nat) : (littleBytes n value).length = n := by
   induction n generalizing value with

@@ -154,7 +154,7 @@ theorem Lasting.congr {work work' : Nat → UInt64} (h : Lasting input work)
   h.congr_below fun j _ => same j
 
 /-- The rounds set aside for building the tables of the fixed codes, while they are not there. -/
-def owed (work : Nat → UInt64) : Nat := if work 3114 = 1 then 0 else 2525
+noncomputable def owed (work : Nat → UInt64) : Nat := if work 3114 = 1 then 0 else 2525
 
 /-- What reading a header leaves, where `whole` is what the specification makes of all that follows. `a`,
 `b` and `bits` are as in `Left`. -/
@@ -338,7 +338,7 @@ theorem store_ends (first' count : UInt64) (value : UInt64 → UInt64) (m : Mem 
     exact ⟨hs, hv⟩
 
 /-- The code lengths of the fixed codes. -/
-def fixedLiterals : List Nat :=
+noncomputable def fixedLiterals : List Nat :=
   .replicate 144 8 ++ .replicate 112 9 ++ .replicate 24 7 ++ .replicate 8 8
 
 theorem fixed_literals :

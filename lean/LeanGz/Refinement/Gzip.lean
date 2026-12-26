@@ -13,21 +13,6 @@ namespace LeanGz
 
 /-! ## The specification -/
 
-/-- What an answer says of the result that it was given for. -/
-def Result.Says (r : Result) (limit : Nat) : Answer → Prop
-  | .done consumed written => r.bytes.size ≤ limit ∧ written = r.bytes.size ∧ r.ending = .ok consumed
-  | .more written => written = limit ∧ limit < r.bytes.size
-  | .refused why => r.bytes.size ≤ limit ∧ r.ending = .error why
-
-theorem Result.says {r : Result} {limit : Nat} {answer : Answer} (h : answer = r.upTo limit) :
-    r.Says limit answer := by
-  unfold Result.upTo at h
-  split at h
-  · subst h; exact ⟨rfl, by assumption⟩
-  · split at h <;> subst h
-    · exact ⟨by omega, rfl, by assumption⟩
-    · exact ⟨by omega, by assumption⟩
-
 /-- An accepted stream is inside the input. -/
 theorem inflate_used {capacity : Nat} {input : List UInt8} {used : Nat}
     (h : (inflate capacity input).ending = .ok used) : used ≤ input.length := by
@@ -65,7 +50,7 @@ def state : State := fun input capacity used written memory =>
     Inflate.state (input.drop start) capacity used' written memory
 
 /-- What the caller reads in the work area after a call. -/
-def answerOf (work : Nat → UInt64) : Answer :=
+noncomputable def answerOf (work : Nat → UInt64) : Answer :=
   if work 3120 = 0 then .done (work 3121).toNat (work 3122).toNat
   else if work 3120 = 1 then .more (work 3122).toNat
   else .refused ((refusalOf (work 3120)).getD .truncated)
@@ -742,7 +727,7 @@ open Core Core.Gzip
 
 /-- The core that runs, as its caller sees it. The sizes that no caller can hand over are the
 only thing it does not pass on. -/
-def gunzipDecoder : Decoder where
+noncomputable def gunzipDecoder : Decoder where
   workWords := 3128
   call first input capacity limit before :=
     if h : input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then

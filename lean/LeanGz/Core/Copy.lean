@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Core.Memory
-import LeanGz.Core.Words
+import LeanGz.Memory.Impl
+import LeanGz.Words.Impl
 
 /-!
 # Copying into the output

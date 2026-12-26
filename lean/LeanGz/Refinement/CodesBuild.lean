@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Codes
-import LeanGz.Refinement.Memory
+import LeanGz.Memory.Refinement
 import LeanGz.Theorems.Codes
 
 /-!
@@ -15,57 +15,6 @@ namespace LeanGz.Core.Codes
 
 variable {n c w : UInt64}
 
-/-! ## What a part of the core leaves -/
-
-/-- From `m` to `m'` there were `k` rounds, and only words of the work area in `changed` are not
-what they were. -/
-structure Step (m m' : Mem n c w) (k : Nat) (changed : Nat → Prop) : Prop where
-  /-- The rounds. -/
-  rounds : m'.rounds = m.rounds + k
-  /-- It is the same call. -/
-  before : m'.before = m.before
-  /-- The output region is as it was. -/
-  output : m'.now.output = m.now.output
-  /-- So are the other words. -/
-  same : ∀ j, ¬ changed j → m'.now.work j = m.now.work j
-  /-- Nothing was read back from the output that was not there. -/
-  backed : ∀ first o, Backed first o m.log → Backed first o m'.log
-
-namespace Step
-
-variable {m m' m'' : Mem n c w} {k k' : Nat} {s s' : Nat → Prop}
-
-theorem refl : Step m m 0 s := ⟨rfl, rfl, rfl, fun _ _ => rfl, fun _ _ h => h⟩
-
-theorem mono (h : Step m m' k s) (hs : ∀ j, s j → s' j) : Step m m' k s' :=
-  ⟨h.rounds, h.before, h.output, fun j hj => h.same j fun hs' => hj (hs j hs'),
-    h.backed⟩
-
-theorem trans (h : Step m m' k s) (h' : Step m' m'' k' s) : Step m m'' (k + k') s :=
-  ⟨by rw [h'.rounds, h.rounds, Nat.add_assoc], h'.before.trans h.before, h'.output.trans h.output,
-    fun j hj => (h'.same j hj).trans (h.same j hj),
-    fun _ _ hb => h'.backed _ _ (h.backed _ _ hb)⟩
-
-theorem tick (h : Step m m' k s) : Step m m'.tick (k + 1) s :=
-  ⟨by rw [Mem.rounds_tick, h.rounds, Nat.add_assoc], h.before, h.output, h.same, h.backed⟩
-
-theorem note (h : Step m m' k s) (i : UInt64) (hi) : Step m (m'.noteWork i hi) k s :=
-  ⟨h.rounds, h.before, h.output, h.same, fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
-
-theorem input (h : Step m m' k s) (i length : UInt64) (hi) :
-    Step m (m'.noteInput i length hi) k s :=
-  ⟨h.rounds, h.before, h.output, h.same, fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
-
-theorem set (h : Step m m' k s) (i v : UInt64) (hi) (hs : s i.toNat) :
-    Step m (m'.setWork i v hi) k s :=
-  ⟨h.rounds, h.before, h.output, fun j hj => by
-    rw [Mem.work_setWork, ite_eq_right fun e => hj (by rw [e]; exact hs)]; exact h.same j hj,
-    fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
-
-theorem cast (h : Step m m' k s) (e : k = k') : Step m m' k' s := e ▸ h
-
-end Step
-
 variable {main aux p slots : UInt64}
 
 theorem Room.address (h : Room w main aux p slots) (k x : UInt64)
@@ -78,7 +27,7 @@ theorem Room.address (h : Room w main aux p slots) (k x : UInt64)
 /-! ## The code lengths -/
 
 /-- The code lengths that `count` words from `first` hold. -/
-def lengthsIn (work : Nat → UInt64) (first count : Nat) : List Nat :=
+noncomputable def lengthsIn (work : Nat → UInt64) (first count : Nat) : List Nat :=
   (List.range count).map fun i => (work (first + i)).toNat % 16
 
 theorem lengthsIn_length (work : Nat → UInt64) (first count : Nat) :
@@ -314,7 +263,7 @@ theorem measure_ends {α : Type} (lengths : List Nat) (hs : lengths.length < 2 ^
 /-! ## The order of the words -/
 
 /-- Where a symbol's word is in the order of all words. -/
-def placeIn (lengths : List Nat) (s : Nat) : Nat :=
+noncomputable def placeIn (lengths : List Nat) (s : Nat) : Nat :=
   placeOf lengths (lengths.getD s 0) + rank lengths s
 
 section
@@ -827,7 +776,7 @@ theorem Built.congr {work work' : Nat → UInt64} {main aux p slots : Nat} {leng
     rw [high _ (by omega) (by omega)]; exact h.sorted s hs
 
 /-- What the core says of some lengths. -/
-def judged (lengths : List Nat) : UInt64 :=
+noncomputable def judged (lengths : List Nat) : UInt64 :=
   if Complete lengths then 1 else if FewDistances lengths then 2 else 0
 
 theorem verdict_eq {lengths : List Nat} (hl : ∀ x ∈ lengths, x ≤ longestWord)

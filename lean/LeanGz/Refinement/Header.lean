@@ -1,7 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Gzip
 import LeanGz.Refinement.Crc32
-import LeanGz.Refinement.Lending
 import LeanGz.Refinement.Matches
 
 /-!

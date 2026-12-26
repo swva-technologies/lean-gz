@@ -3,6 +3,7 @@ import Lean
 import LeanGz
 import LeanGzAudit.Consistent
 import LeanGzAudit.Kept
+import LeanGzAudit.Roles
 
 /-!
 # Audit
@@ -14,12 +15,13 @@ never from source text:
   `propext`, `Classical.choice` and `Quot.sound` at most. That rules out `sorry`, a stray `axiom` and
   `native_decide`.
 * **Imports.** Everything a `LeanGz` module reaches is `Init`, `Std` or `LeanGz`.
-* **Layers.** A specification imports only specifications, and the promises import only
-  those. A module in no known layer is refused.
-* **Kept promises.** A theorem in `Kept` that concludes a list of promises assumes nothing.
-  If the list is about a core, what it is given is built from code in `LeanGz.Core`. So
-  neither a promise taken as a hypothesis nor a stand-in for a core counts as kept.
+* **Kept promises.** A list of promises is a definition of a specification whose name ends in `Promise`. A
+  theorem in `Kept` that concludes one assumes nothing. If the list is about a core, what it is
+  given is built from code in an `Impl` file. So neither a promise taken as a hypothesis nor a
+  stand-in for a core counts as kept.
 * **Coverage.** Every file under `lean/LeanGz/` is a module this audit loaded.
+
+`LeanGzAudit.Layout` checks what each module may import inside `LeanGz`.
 
 It also reports which lists are kept and which are open. `scripts/check.sh` elaborates it
 every time, since a cached build would not notice a new file that nothing imports.
@@ -32,17 +34,6 @@ open Lean Elab Command
 /-- The axioms a proof may rest on. -/
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- The layer of a `LeanGz` module, or `none` in no known layer. -/
-def moduleLayer? : Name → Option Nat
-  | `LeanGz => some 5
-  | `LeanGz.Promises => some 1
-  | n => match n.components with
-    | `LeanGz :: `Spec :: _ => some 0
-    | `LeanGz :: `Theorems :: _ => some 2
-    | `LeanGz :: `Core :: _ => some 3
-    | `LeanGz :: `Refinement :: _ => some 4
-    | _ => none
-
 /-- The module a source path under `root` names. -/
 def moduleOfPath (root path : System.FilePath) : Name :=
   ((path.withExtension "").components.drop root.components.length).foldl
@@ -54,14 +45,14 @@ partial def subject : Expr → Name
   | .mdata _ e => subject e
   | e => e.getAppFn.constName?.getD .anonymous
 
-/-- Whether a declaration is built from one in a `LeanGz.Core` module, looking through every
+/-- Whether a declaration is built from one in an `Impl` file, looking through every
 `LeanGz` declaration it uses. -/
 partial def usesCore (env : Environment) (decl : Name) : StateM NameSet Bool := do
   if (← get).contains decl then return false
   modify (·.insert decl)
   let some idx := env.getModuleIdxFor? decl | return false
   let home := env.header.moduleNames[idx]!
-  if (`LeanGz.Core).isPrefixOf home then return true
+  if roleOf? home == some .impl then return true
   unless home.getRoot == `LeanGz || home == `LeanGzAudit.Kept do return false
   let some value := (env.find? decl).bind (·.value?) | return false
   value.getUsedConstants.anyM (usesCore env)
@@ -120,17 +111,10 @@ run_cmd do
       violations := violations.push s!"{name} is reachable from LeanGz"
     unless mine do continue
     decls := decls ++ data.constNames
-    if name == `LeanGz.Promises then
-      promised := data.constNames.filter fun
+    if roleOf? name == some .spec then
+      promised := promised ++ data.constNames.filter fun
         | .str _ s => s == "Promise"
         | _ => false
-    let some layer := moduleLayer? name
-      | violations := violations.push s!"{name} is in no known layer"
-        continue
-    for imp in data.imports do
-      if let some l := moduleLayer? imp.module then
-        if l > layer then
-          violations := violations.push s!"{name} imports {imp.module} from a layer it may not"
   let mut kept : NameSet := {}
   for t in theorems do
     let about := subject t.type

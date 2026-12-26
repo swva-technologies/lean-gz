@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.Memory
+import LeanGz.Memory.Refinement
 
 /-!
 # From one call to every sequence of calls
@@ -49,6 +49,7 @@ theorem OneCall.loosen {r : Result} {state : State} {budget budget' : Budget} {w
       (Nat.mul_le_mul_right _ h1) (Nat.mul_le_mul_right _ h2)) h3) }
 
 section
+
 variable {d : Decoder} {spec : Nat → List UInt8 → Result} {budget : Budget} {state : State}
 
 /-- What an answer that vouches for some bytes says of them. -/
@@ -267,5 +268,22 @@ theorem keeps_of_eachCall
     rw [(b w hw).1 p hp, (one.output w (same ▸ hw)).1 p hp]
 
 end
+
+/-! ## The specification -/
+
+/-- What an answer says of the result that it was given for. -/
+def Result.Says (r : Result) (limit : Nat) : Answer → Prop
+  | .done consumed written => r.bytes.size ≤ limit ∧ written = r.bytes.size ∧ r.ending = .ok consumed
+  | .more written => written = limit ∧ limit < r.bytes.size
+  | .refused why => r.bytes.size ≤ limit ∧ r.ending = .error why
+
+theorem Result.says {r : Result} {limit : Nat} {answer : Answer} (h : answer = r.upTo limit) :
+    r.Says limit answer := by
+  unfold Result.upTo at h
+  split at h
+  · subst h; exact ⟨rfl, by assumption⟩
+  · split at h <;> subst h
+    · exact ⟨by omega, rfl, by assumption⟩
+    · exact ⟨by omega, by assumption⟩
 
 end LeanGz

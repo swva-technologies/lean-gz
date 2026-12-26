@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Inflate
 import LeanGz.Refinement.Codes
-import LeanGz.Theorems.Bits
+import LeanGz.Words.Refinement
 
 /-!
 # The bit buffer

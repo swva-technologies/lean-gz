@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Promises
 import LeanGz.Refinement.Fold
 
 /-!
@@ -37,7 +38,7 @@ theorem Reads.tick {m m' : Mem n 0 0} {k : Nat} (h : Reads m m' k) : Reads m m'.
   ⟨h.1, by show m'.rounds + 1 = _; have := h.2.1; omega, h.2.2⟩
 
 /-- The state after the first `i` bytes. -/
-def after (t : Input n) (crc : UInt32) (i : Nat) : UInt32 := (t.bytes.take i).foldl crcByte crc
+noncomputable def after (t : Input n) (crc : UInt32) (i : Nat) : UInt32 := (t.bytes.take i).foldl crcByte crc
 
 theorem lastBytes_ends (t : Input n) (count i a : UInt64) (m : Mem n 0 0) (h : Fit n 1 count i)
     (start : UInt32) (ha : a = (after t start i.toNat).toUInt64) :
@@ -174,7 +175,7 @@ open Core Core.Crc32
 
 /-- The core that runs, as its caller sees it. It has no tables, so there is nothing to prepare and it
 needs no work area. A length that no caller can hand over is the only thing it does not pass on. -/
-def crc32Checksum : Checksum where
+noncomputable def crc32Checksum : Checksum where
   workWords := 0
   prepare work := (work, [], 0)
   update work crc input :=

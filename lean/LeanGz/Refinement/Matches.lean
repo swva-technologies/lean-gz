@@ -15,7 +15,7 @@ open LeanGz.Core.Codes (size Step Built read_spec lengthsIn)
 variable {n c : UInt64} {α : Type}
 
 /-- What a word of status refuses, if it does. -/
-def refusalOf (status : UInt64) : Option Refusal :=
+noncomputable def refusalOf (status : UInt64) : Option Refusal :=
   if status = 2 then some .truncated
   else if status = 3 then some .badHeader
   else if status = 4 then some .badBlockType

@@ -19,6 +19,7 @@ LEAN = ["lake", "build", "LeanGzAudit"]
 # As `check.sh` runs it, since a cached build does not see a file nothing imports.
 AUDIT = ["lake", "env", "lean", "lean/LeanGzAudit/Audit.lean"]
 EXAMPLES = ["lake", "build", "LeanGzAudit.Examples"]
+LAYOUT = ["lake", "build", "LeanGzAudit.Layout"]
 COMPILED = ["lake", "build", "LeanGzAudit.Compiled"]
 UNSAFE = [sys.executable, "scripts/check_unsafe.py"]
 KERNEL = [sys.executable, "scripts/kernel.py"]
@@ -34,7 +35,8 @@ KEPT = "lean/LeanGzAudit/Kept.lean"
 CONSISTENT = "lean/LeanGzAudit/Consistent.lean"
 INFLATE = "lean/LeanGz/Spec/Inflate.lean"
 GZIP = "lean/LeanGz/Spec/Gzip.lean"
-MEMORY = "lean/LeanGz/Core/Memory.lean"
+DECODER = "lean/LeanGz/Decoder/Spec.lean"
+MEMORY = "lean/LeanGz/Memory/Impl.lean"
 CORE = "lean/LeanGz/Core/Inflate.lean"
 COPY = "lean/LeanGz/Core/Copy.lean"
 CRC32 = "lean/LeanGz/Core/Crc32.lean"
@@ -44,7 +46,7 @@ FACE_CODE = "rust/lean-gz-inflate/src/lib.rs"
 GZIP_CODE = "rust/lean-gz/src/lib.rs"
 CRC32_CALLS = "rust/lean-gz-crc32/build.rs"
 VECTORS = "lean/Vectors.lean"
-PLANTED = "lean/LeanGz/Spec/Planted.lean"
+ROLES = "lean/LeanGzAudit/Roles.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
 DOC = "/-- Planted. -/\n"
 
@@ -61,11 +63,14 @@ def replace(name, old, new):
     return change
 
 
-def plant_spec(text, imported=True):
+def plant_module(name, text, imported=True):
+    """Adds a module of a unit of its own, `LeanGz.Planted`, and has the library import it."""
     def change(tree):
-        (tree / PLANTED).write_text(HEADER + text)
+        file = tree / "lean/LeanGz/Planted" / (name.replace(".", "/") + ".lean")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(HEADER + text)
         if imported:
-            replace("lean/LeanGz.lean", "import ", "import LeanGz.Spec.Planted\nimport ")(tree)
+            replace("lean/LeanGz.lean", "import ", f"import LeanGz.Planted.{name}\nimport ")(tree)
     return change
 
 
@@ -96,6 +101,7 @@ def slower(rounds):
                    f"{rounds}) {{\n                    core::hint::black_box(i);\n                }}\n                1\n            }}")
 
 
+THEOREM = DOC + "theorem planted : True := trivial\n"
 EXPORT = DOC + "@[export lean_gz_planted] "
 
 # What is planted, how, the gate, and what the gate must say.
@@ -127,10 +133,30 @@ CASES = [
                    append(KEPT, DOC + "theorem planted : LeanGz.Inflate.Promise (LeanGzAudit.standIn LeanGz.inflate) :=\n"
                           "  LeanGzAudit.standIn_keeps _ _ LeanGz.inflate_size\n")(tree)),
      LEAN, "is not about a running core"),
-    ("an outside import", plant_spec("import Lean\n"), LEAN, "is reachable from LeanGz"),
-    ("a file nothing imports", plant_spec("", imported=False), AUDIT, "is not imported from"),
-    ("a specification that rests on a proof", plant_spec("import LeanGz.Theorems.Capacity\n"),
-     LEAN, "from a layer it may not"),
+    ("an outside import", plant_module("Spec", "import Lean\n" + THEOREM), LEAN, "is reachable from LeanGz"),
+    ("a file nothing imports", plant_module("Spec", THEOREM, imported=False), AUDIT, "is not imported from"),
+    ("a specification that rests on code", plant_module("Spec", "import LeanGz.Memory.Impl\n" + THEOREM),
+     LAYOUT, "LeanGz.Planted.Spec may not import LeanGz.Memory.Impl"),
+    ("a refinement that rests on more than it needs",
+     plant_module("Refinement", "import LeanGz.Bits.Theorems\n" + THEOREM),
+     LAYOUT, "LeanGz.Planted.Refinement may not import LeanGz.Bits.Theorems"),
+    ("a unit that rests on a module that has not moved",
+     plant_module("Refinement", "import LeanGz.Core.Copy\n" + THEOREM), LAYOUT, "which has not moved"),
+    ("a module that has moved, on the list of the others",
+     replace(ROLES, "[`Capacity,", "[`Planted, `Capacity,"), LAYOUT, "take it off the list"),
+    ("a module outside the layout", plant_module("Notes", THEOREM), LAYOUT, "LeanGz.Planted.Notes is outside the layout"),
+    ("an empty file", plant_module("Spec", ""), LAYOUT, "LeanGz.Planted.Spec is empty"),
+    ("a file with parts and a theorem of its own",
+     lambda tree: (plant_module("Refinement.Part", THEOREM)(tree),
+                   plant_module("Refinement", "import LeanGz.Planted.Refinement.Part\n" + THEOREM.replace("planted", "too"))(tree)),
+     LAYOUT, "has parts, so it may only import"),
+    ("a part that its file does not import",
+     lambda tree: (plant_module("Refinement.Part", THEOREM)(tree), plant_module("Refinement", "")(tree)),
+     LAYOUT, "does not import its part"),
+    ("a specification that runs", append(DECODER, DOC + "def LeanGz.planted (n : Nat) : Nat := n * n + 1\n"),
+     COMPILED, "LeanGz.planted has code, but LeanGz.Decoder.Spec is no `Impl` file"),
+    ("a proof that runs", append("lean/LeanGz/Bits/Refinement.lean", DOC + "def LeanGz.planted (n : Nat) : Nat := n * n + 1\n"),
+     COMPILED, "LeanGz.planted has code, but LeanGz.Bits.Refinement is no `Impl` file"),
     ("no docstring", append(PROMISES, "def LeanGz.planted : Nat := 0\n"), LEAN, "missing doc"),
     ("a wrong polynomial", replace("lean/LeanGz/Spec/Crc32.lean", "0xedb88320", "0xedb88321"),
      EXAMPLES, "Examples.lean"),

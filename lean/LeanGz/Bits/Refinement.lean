@@ -1,6 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Theorems.Codes
-import LeanGz.Theorems.RoundTrip
+import LeanGz.Bits.Spec
 
 /-!
 # Bits by their place
@@ -10,6 +9,86 @@ is what the one says of the other.
 -/
 
 namespace LeanGz
+
+/-! ## Bits as a number, highest first -/
+
+/-- The first `n` of some bits as a number, the first one highest. -/
+noncomputable def high (bit : Nat → Bool) : Nat → Nat
+  | 0 => 0
+  | n + 1 => 2 * high bit n + (bit n).toNat
+
+theorem high_lt (bit : Nat → Bool) (n : Nat) : high bit n < 2 ^ n := by
+  induction n with
+  | zero => exact Nat.one_pos
+  | succ n ih => have := (bit n).toNat_le; rw [high, Nat.pow_succ]; omega
+
+theorem testBit_high (bit : Nat → Bool) (n i : Nat) :
+    (high bit n).testBit i = (decide (i < n) && bit (n - 1 - i)) := by
+  induction n generalizing i with
+  | zero => simp [high]
+  | succ n ih =>
+    have := (bit n).toNat_le
+    cases i with
+    | zero =>
+      rw [high, Nat.testBit_zero, Nat.mul_add_mod]
+      simp only [Nat.zero_lt_succ, decide_true, Bool.true_and, Nat.add_sub_cancel, Nat.sub_zero]
+      cases bit n <;> rfl
+    | succ i =>
+      rw [high, Nat.testBit_succ, show (2 * high bit n + (bit n).toNat) / 2 = high bit n by omega, ih]
+      simp only [Nat.add_lt_add_iff_right, Nat.add_sub_cancel, show n - 1 - i = n - (i + 1) by omega]
+
+/-- Fewer bits are the higher part. -/
+theorem high_div (bit : Nat → Bool) {n m : Nat} (h : n ≤ m) :
+    high bit m / 2 ^ (m - n) = high bit n := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_div_two_pow, testBit_high, testBit_high]
+  by_cases hi : i < n
+  · rw [decide_eq_true hi, decide_eq_true (by omega), show m - 1 - (i + (m - n)) = n - 1 - i by omega]
+  · rw [decide_eq_false hi, decide_eq_false (by omega)]; rfl
+
+theorem high_congr {f g : Nat → Bool} {n : Nat} (h : ∀ i, i < n → f i = g i) :
+    high f n = high g n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [high, high, ih fun i hi => h i (by omega), h n (by omega)]
+
+/-- Some bits, and zeros after them. -/
+noncomputable def padded (bits : Bits) (i : Nat) : Bool := bits.getD i false
+
+/-! ## Bits and bytes -/
+
+theorem length_bitsOfByte (b : UInt8) : (bitsOfByte b).length = 8 := by simp [bitsOfByte]
+
+theorem bitsOf_cons (b : UInt8) (l : List UInt8) : bitsOf (b :: l) = bitsOfByte b ++ bitsOf l := rfl
+
+theorem length_bitsOf (l : List UInt8) : (bitsOf l).length = 8 * l.length := by
+  induction l with
+  | nil => rfl
+  | cons b l ih =>
+    rw [bitsOf_cons, List.length_append, length_bitsOfByte, ih, List.length_cons]
+    omega
+
+theorem numberOf_append (a b : Bits) :
+    numberOf (a ++ b) = numberOf a + 2 ^ a.length * numberOf b := by
+  induction a with
+  | nil => simp [numberOf]
+  | cons x a ih =>
+    simp only [List.cons_append, numberOf, ih, List.length_cons, Nat.pow_succ, Nat.mul_add]
+    rw [Nat.mul_comm (2 ^ a.length) 2, Nat.mul_assoc]; omega
+
+set_option maxRecDepth 4000 in
+theorem numberOf_bitsOfByte (b : UInt8) : numberOf (bitsOfByte b) = b.toNat := by
+  have all : ∀ n : Fin 256, numberOf ((List.range 8).map n.val.testBit) = n.val := by decide
+  exact all ⟨b.toNat, b.toNat_lt⟩
+
+theorem numberOf_bitsOf (l : List UInt8) : numberOf (bitsOf l) = littleEndian l := by
+  induction l with
+  | nil => rfl
+  | cons b l ih =>
+    rw [bitsOf_cons, numberOf_append, numberOf_bitsOfByte, length_bitsOfByte, ih]; rfl
+
+/-! ## Bits at their place in a word -/
 
 theorem testBit_numberOf (bits : Bits) (k : Nat) : (numberOf bits).testBit k = padded bits k := by
   induction bits generalizing k with
@@ -64,13 +143,6 @@ theorem takeNumber_eq (k : Nat) (bits : Bits) : takeNumber k bits =
   by_cases h : bits.length < k
   · rw [ite_eq_left h, ite_eq_left (by omega)]
   · rw [ite_eq_right h, ite_eq_right (by omega)]
-
-theorem numberOf_lt (bits : Bits) : numberOf bits < 2 ^ bits.length := by
-  induction bits with
-  | nil => exact Nat.one_pos
-  | cons b bits ih =>
-    rw [numberOf, List.length_cons, Nat.pow_succ']
-    cases b <;> simp <;> omega
 
 /-! ## Whole bytes -/
 

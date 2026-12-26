@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Promises
+import LeanGzAudit.Specifications
 
 /-!
 # Small checks of the specification

@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Bits.Refinement
 import LeanGz.Promises
 
 /-!
@@ -15,50 +16,6 @@ which the bits, as a number, are below the end of that length's words.
 namespace LeanGz
 
 /-! ## Bits as a number, highest first -/
-
-/-- The first `n` of some bits as a number, the first one highest. -/
-def high (bit : Nat → Bool) : Nat → Nat
-  | 0 => 0
-  | n + 1 => 2 * high bit n + (bit n).toNat
-
-theorem high_lt (bit : Nat → Bool) (n : Nat) : high bit n < 2 ^ n := by
-  induction n with
-  | zero => exact Nat.one_pos
-  | succ n ih => have := (bit n).toNat_le; rw [high, Nat.pow_succ]; omega
-
-theorem testBit_high (bit : Nat → Bool) (n i : Nat) :
-    (high bit n).testBit i = (decide (i < n) && bit (n - 1 - i)) := by
-  induction n generalizing i with
-  | zero => simp [high]
-  | succ n ih =>
-    have := (bit n).toNat_le
-    cases i with
-    | zero =>
-      rw [high, Nat.testBit_zero, Nat.mul_add_mod]
-      simp only [Nat.zero_lt_succ, decide_true, Bool.true_and, Nat.add_sub_cancel, Nat.sub_zero]
-      cases bit n <;> rfl
-    | succ i =>
-      rw [high, Nat.testBit_succ, show (2 * high bit n + (bit n).toNat) / 2 = high bit n by omega, ih]
-      simp only [Nat.add_lt_add_iff_right, Nat.add_sub_cancel, show n - 1 - i = n - (i + 1) by omega]
-
-/-- Fewer bits are the higher part. -/
-theorem high_div (bit : Nat → Bool) {n m : Nat} (h : n ≤ m) :
-    high bit m / 2 ^ (m - n) = high bit n := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_div_two_pow, testBit_high, testBit_high]
-  by_cases hi : i < n
-  · rw [decide_eq_true hi, decide_eq_true (by omega), show m - 1 - (i + (m - n)) = n - 1 - i by omega]
-  · rw [decide_eq_false hi, decide_eq_false (by omega)]; rfl
-
-theorem high_congr {f g : Nat → Bool} {n : Nat} (h : ∀ i, i < n → f i = g i) :
-    high f n = high g n := by
-  induction n with
-  | zero => rfl
-  | succ n ih => rw [high, high, ih fun i hi => h i (by omega), h n (by omega)]
-
-/-- Some bits, and zeros after them. -/
-def padded (bits : Bits) (i : Nat) : Bool := bits.getD i false
 
 theorem wordBits_length (n v : Nat) : (wordBits n v).length = n := by simp [wordBits]
 
@@ -187,22 +144,22 @@ theorem Code.read_none {code : Code} (hne : ∀ e ∈ code, e.1 ≠ []) (bits : 
 
 /-- How many symbols have a word shorter than `n` bits: where the words of `n` bits begin in the
 order of all words. -/
-def placeOf (lengths : List Nat) : Nat → Nat
+noncomputable def placeOf (lengths : List Nat) : Nat → Nat
   | 0 => 0
   | n + 1 => placeOf lengths n + countOf lengths n
 
 /-- How many symbols before this one have a word of the same length. -/
-def rank (lengths : List Nat) (s : Nat) : Nat := (lengths.take s).count (lengths.getD s 0)
+noncomputable def rank (lengths : List Nat) (s : Nat) : Nat := (lengths.take s).count (lengths.getD s 0)
 
 /-- A symbol's word as a number. -/
-def valueOf (lengths : List Nat) (s : Nat) : Nat :=
+noncomputable def valueOf (lengths : List Nat) (s : Nat) : Nat :=
   firstWord lengths (lengths.getD s 0) + rank lengths s
 
 theorem wordOf_eq (lengths : List Nat) (s : Nat) :
     wordOf lengths s = wordBits (lengths.getD s 0) (valueOf lengths s) := rfl
 
 /-- How much words shorter than `n` bits take up, in units of a word of 15. -/
-def usedBelow (lengths : List Nat) (n : Nat) : Nat :=
+noncomputable def usedBelow (lengths : List Nat) (n : Nat) : Nat :=
   ((List.range n).map fun k => countOf lengths k * 2 ^ (longestWord - k)).sum
 
 theorem usedBelow_succ (lengths : List Nat) (n : Nat) :
