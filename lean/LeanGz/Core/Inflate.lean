@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Core.Codes
-import LeanGz.Core.Copy
+import LeanGz.Codes.Impl
+import LeanGz.Copy.Impl
 
 /-!
 # The DEFLATE decoder

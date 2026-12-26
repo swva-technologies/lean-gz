@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The CRC-32 of gzip, which GPT partition tables use too.
 //!
-//! The code that runs is Lean code, `LeanGz.Core.Crc32`, that `build.rs` compiles and links.
-//! It is proved to equal the bit-by-bit definition in `LeanGz.Spec.Crc32`, on every input, to
+//! The code that runs is Lean code, `LeanGz.Crc32.Impl`, that `build.rs` compiles and links.
+//! It is proved to equal the bit-by-bit definition in `LeanGz.Crc32.Spec`, on every input, to
 //! read only that input and to do a bounded amount of work. It needs no tables and no memory of
 //! its own. This crate decides nothing.
 //!

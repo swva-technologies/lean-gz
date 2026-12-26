@@ -1,9 +1,9 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Bits.Refinement
-import LeanGz.Promises
+import LeanGz.Codes.Spec
 
 /-!
-# Codes are unambiguous
+# Why codes are unambiguous
 
 A code word is a number of some bits, highest first. Words of one length are consecutive, and
 everything that starts with a shorter word lies below them (`firstWord_apart`). So no word starts
@@ -15,7 +15,7 @@ which the bits, as a number, are below the end of that length's words.
 
 namespace LeanGz
 
-/-! ## Bits as a number, highest first -/
+/-! ## Words as numbers -/
 
 theorem wordBits_length (n v : Nat) : (wordBits n v).length = n := by simp [wordBits]
 
@@ -222,6 +222,7 @@ theorem placeOf_mono (lengths : List Nat) {n m : Nat} (h : n ≤ m) :
   | step _ ih => rw [Nat.succ_eq_add_one, placeOf]; omega
 
 section
+
 variable {lengths : List Nat} {s t : Nat}
 
 theorem lt_of_getD (h : lengths.getD s 0 ≠ 0) : s < lengths.length := by
@@ -403,10 +404,6 @@ theorem wordOf_ne_nil (h : lengths.getD s 0 ≠ 0) : wordOf lengths s ≠ [] := 
   exact h this
 
 end
-
-/-- Each symbol's word reads back as that symbol. -/
-theorem codes_keep : Codes.Promise := fun _ _ rest hl hu h =>
-  Code.read_word (codeOf_free hl hu) (mem_codeOf.mpr ⟨h, rfl⟩) (wordOf_ne_nil h) rest
 
 /-! ## What a table's entry says -/
 

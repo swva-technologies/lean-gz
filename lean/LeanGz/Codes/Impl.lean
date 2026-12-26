@@ -331,7 +331,9 @@ abbrev size : UInt64 := 3120
 abbrev lengthsAt : UInt64 := 2720
 
 theorem literals : Room size 0 2048 11 288 := by constructor <;> decide
+
 theorem distances : Room size 2384 2640 8 32 := by constructor <;> decide
+
 theorem lengths : Room size 2384 2640 7 32 := by constructor <;> decide
 
 /-- Builds the tables of a block from its code lengths, `count` for literals and `count'` after them

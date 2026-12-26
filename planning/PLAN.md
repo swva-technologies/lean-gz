@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (26 December 2026, version 0.8.0):** steps 1 to 7 are merged, and row 8.1 of step 8, the layout by unit, is in
-review. Nothing runs in a product yet.
+**Status (26 December 2026, version 0.9.0):** steps 1 to 7 and row 8.1 are merged, and row 8.2 of step 8, the layout by unit,
+is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -14,6 +14,8 @@ merged. A row uses only rows above it.
 | `lean/LeanGz/Memory/` | the record of loads and stores that the promises speak of. `Impl.lean` holds the trusted loads and stores, and the two shared loops |
 | `lean/LeanGz/Decoder/` | **start here:** what every decoder promises. `Refinement.lean` takes any decoder from one call to `Decoder.Keeps` |
 | `lean/LeanGz/Bits/`, `Words/` | reading bits, and lemmas on machine words |
+| `lean/LeanGz/Crc32/`, `Copy/`, `Codes/` | the checksum, the copies of a match and of stored bytes, and the code tables |
+| `lean/LeanGz/Inflate/` | what DEFLATE means. Its code and proofs move next |
 | `lean/LeanGz/Promises.lean` | **then here:** the other promises, as statements |
 | `lean/LeanGz/Spec/`, `Core/`, `Refinement/`, `Theorems/` | what has not moved yet: what the formats mean, the code that runs, the proofs that it does what the specification says, and proofs about the specification alone |
 | `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
@@ -150,7 +152,7 @@ Step 7 replaced this core by one without tables. See decisions D14, D15 and D25.
 **The result:** tables for literals (11 bits) and distances (8 bits), with longer words found from the
 order of the words. The memory is 24,320 bytes. On the codes measured, building takes 0.79 times
 the instructions of the same algorithm in Rust. The theorems, in
-[`Refinement/Codes.lean`](../lean/LeanGz/Refinement/Codes.lean):
+[`Codes/Refinement/Read.lean`](../lean/LeanGz/Codes/Refinement/Read.lean):
 
 - `buildBlock_ends`: the core accepts lengths exactly when `codesOf` does, the tables are then
   right, and it takes at most 3 rounds for each length and 1,244 more.
@@ -177,7 +179,7 @@ arm64 kernel the core takes 0.81 times the instructions of the direct Rust versi
 | File | Shows that |
 |---|---|
 | `Bits.lean` | the bit buffer holds the next bits of the input |
-| `Copy.lean` | a copy leaves the bytes that it should, and reads only bytes that are there |
+| `Copy/Refinement.lean` | a copy leaves the bytes that it should, and reads only bytes that are there |
 | `Matches.lean`, `Symbols.lean` | the loop over symbols does what `readItems` does, up to the call's limit |
 | `Blocks.lean`, `Dynamic.lean` | each kind of header leaves the state that its block starts from |
 | `Rounds.lean` | the outer loop reaches the end, a refusal or the limit, and its rounds are paid for |
@@ -221,8 +223,8 @@ the kernel took 17.7% fewer instructions than in step 6. With Lean 4.37.1 (decis
 
 | File | Shows that |
 |---|---|
-| `Fold.lean` | a word can move to four later places, and whole words then give the specification's state |
-| `Crc32.lean` | the three loops do that, and `crc32_keeps` |
+| `Crc32/Refinement.lean`, first part | a word can move to four later places, and whole words then give the specification's state |
+| the rest of it | the three loops do that, and `crc32_keeps` |
 
 ## Step 8. One directory for each thing that is specified
 
@@ -233,8 +235,8 @@ moved is in `LeanGzAudit/Roles.lean`.
 | Row | Work | Done when |
 |---|---|---|
 | 8.1 | `Memory`, `Decoder`, `Bits` and `Words`; the audits of the layout and of where code is; the specification compiled for tests only | each audit refuses its planted faults, and 31 modules are left on the list |
-| 8.2 | `Crc32`, `Copy` and `Codes` | 20 are left |
-| 8.3 | `Inflate`, `Gzip` and `Encoder`. `Promises.lean` and the list go. `CLAUDE.md` states the layout, and `HANDBACK.md` says which imports of Odo change | no list is left |
+| 8.2 | `Crc32`, `Copy` and `Codes`, and the specification of `Inflate`, which the proof about code tables uses | 19 are left |
+| 8.3 | The rest of `Inflate`, `Gzip` and `Encoder`. `Promises.lean` and the list go. `CLAUDE.md` states the layout, and `HANDBACK.md` says which imports of Odo change | no list is left |
 
 **Row 8.1:** every theorem has the statement it had, every core compiles to the same instructions, and the replay
 has the same inputs and answers. A clean `lake build LeanGz` on four processors took 52.0 s and 48.3 s before, and

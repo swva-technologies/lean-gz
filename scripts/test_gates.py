@@ -33,15 +33,15 @@ COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py'
 PROMISES = "lean/LeanGz/Promises.lean"
 KEPT = "lean/LeanGzAudit/Kept.lean"
 CONSISTENT = "lean/LeanGzAudit/Consistent.lean"
-INFLATE = "lean/LeanGz/Spec/Inflate.lean"
+INFLATE = "lean/LeanGz/Inflate/Spec.lean"
 GZIP = "lean/LeanGz/Spec/Gzip.lean"
 DECODER = "lean/LeanGz/Decoder/Spec.lean"
 MEMORY = "lean/LeanGz/Memory/Impl.lean"
 CORE = "lean/LeanGz/Core/Inflate.lean"
-COPY = "lean/LeanGz/Core/Copy.lean"
-CRC32 = "lean/LeanGz/Core/Crc32.lean"
+COPY = "lean/LeanGz/Copy/Impl.lean"
+CRC32 = "lean/LeanGz/Crc32/Impl.lean"
 GZIP_CORE = "lean/LeanGz/Core/Gzip.lean"
-CODES = "lean/LeanGz/Core/Codes.lean"
+CODES = "lean/LeanGz/Codes/Impl.lean"
 FACE_CODE = "rust/lean-gz-inflate/src/lib.rs"
 GZIP_CODE = "rust/lean-gz/src/lib.rs"
 CRC32_CALLS = "rust/lean-gz-crc32/build.rs"
@@ -141,7 +141,7 @@ CASES = [
      plant_module("Refinement", "import LeanGz.Bits.Theorems\n" + THEOREM),
      LAYOUT, "LeanGz.Planted.Refinement may not import LeanGz.Bits.Theorems"),
     ("a unit that rests on a module that has not moved",
-     plant_module("Refinement", "import LeanGz.Core.Copy\n" + THEOREM), LAYOUT, "which has not moved"),
+     plant_module("Refinement", "import LeanGz.Core.Inflate\n" + THEOREM), LAYOUT, "which has not moved"),
     ("a module that has moved, on the list of the others",
      replace(ROLES, "[`Capacity,", "[`Planted, `Capacity,"), LAYOUT, "take it off the list"),
     ("a module outside the layout", plant_module("Notes", THEOREM), LAYOUT, "LeanGz.Planted.Notes is outside the layout"),
@@ -161,7 +161,7 @@ CASES = [
     ("a proof that runs", append("lean/LeanGz/Bits/Refinement.lean", DOC + "def LeanGz.planted (n : Nat) : Nat := n * n + 1\n"),
      COMPILED, "LeanGz.planted has code, but LeanGz.Bits.Refinement is no `Impl` file"),
     ("no docstring", append(PROMISES, "def LeanGz.planted : Nat := 0\n"), LEAN, "missing doc"),
-    ("a wrong polynomial", replace("lean/LeanGz/Spec/Crc32.lean", "0xedb88320", "0xedb88321"),
+    ("a wrong polynomial", replace("lean/LeanGz/Crc32/Spec.lean", "0xedb88320", "0xedb88321"),
      EXAMPLES, "Examples.lean"),
     ("a wrong distance", replace(INFLATE, "(1537, 9)", "(1536, 9)"), COMPARE, "UNEXPLAINED"),
     ("a wrong order of lengths", replace(INFLATE, "14, 1, 15]", "14, 15, 1]"), COMPARE, "UNEXPLAINED"),
@@ -186,17 +186,17 @@ CASES = [
     ("a copy that goes too far", replace(COPY, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
      FACE, "omega could not"),
     ("a core with a wrong polynomial", replace(CRC32, "0xedb88320", "0xedb88321"),
-     FACE_CRC32, "Refinement/Fold.lean"),
+     FACE_CRC32, "Crc32/Refinement.lean"),
     ("a word that moves to a wrong place", replace(CRC32, "(v <<< 44)", "(v <<< 45)"),
-     FACE_CRC32, "Refinement/Crc32.lean"),
+     FACE_CRC32, "Crc32/Refinement.lean"),
     ("words moved past the end of the input", replace(CRC32, "(n - 40) >>> 5", "(n + 40) >>> 5"),
-     FACE_CRC32, "Core/Crc32.lean"),
+     FACE_CRC32, "Crc32/Impl.lean"),
     ("a checksum given back wrongly", replace(MEMORY, "(uintptr_t)#5)", "(uintptr_t)(#5 + 1))"),
      REPLAY, "CRC-32, compiled from Lean: after 0 answers, one differs"),
     ("a limit of code words one too high", replace(CODES, "((value + k) <<<", "((value + k + 1) <<<"),
-     FACE, "Refinement/CodesBuild.lean"),
+     FACE, "Codes/Refinement/Build.lean"),
     ("an incomplete code let through by the core", replace(CODES, "if total ≤ 1 then 2", "if total ≤ 2 then 2"),
-     FACE, "Refinement/CodesBuild.lean"),
+     FACE, "Codes/Refinement/Build.lean"),
     ("a lookup of more bits than the table has", replace(CORE, "Codes.read 2047", "Codes.read 4095"),
      FACE, "Core/Inflate.lean"),
     ("a match from before the output",

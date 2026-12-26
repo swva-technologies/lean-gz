@@ -11,7 +11,7 @@ It decodes only: there is no compressor, no zlib or zip container and no file I/
 
 | Attribute | Value |
 |-----------|-------|
-| Version | `0.8.0` |
+| Version | `0.9.0` |
 | Status | the decoder is whole and ready for Odo. Its files are moving to a layout by unit, step 8. It unpacks a real arm64 `Image.gz`, and CI holds its speed to a budget |
 | Proved | CRC-32 equals its bit-by-bit definition; the DEFLATE decoder and the gzip decoder answer what the specification says on every input, in one call or in many that each write a bounded number of bytes; all three stay inside their memory, in bounded work; the specification gives back what a simple encoder made, in both formats |
 | Target | `aarch64-unknown-none-softfloat`, first on a Cortex-A76 |
@@ -22,12 +22,12 @@ Lean-gz is unrelated to `lean-zip`.
 
 ## Where to start
 
-- [`Promises.lean`](lean/LeanGz/Promises.lean) and [`Decoder/Spec.lean`](lean/LeanGz/Decoder/Spec.lean):
-  every theorem the project exists to prove, as a statement that can be read without a proof.
+- [`Decoder/Spec.lean`](lean/LeanGz/Decoder/Spec.lean): what a decoder promises, as statements that can be
+  read without a proof. The other promises are in [`Promises.lean`](lean/LeanGz/Promises.lean) and in the
+  `Spec.lean` of [`Crc32`](lean/LeanGz/Crc32/Spec.lean) and [`Codes`](lean/LeanGz/Codes/Spec.lean).
   [`Kept.lean`](lean/LeanGzAudit/Kept.lean) lists those that are proved.
-- [`lean/LeanGz/Spec/`](lean/LeanGz/Spec/): what the formats mean, as plain definitions.
-  [`Inflate.lean`](lean/LeanGz/Spec/Inflate.lean) and
-  [`Gzip.lean`](lean/LeanGz/Spec/Gzip.lean) are the two to read.
+- [`Inflate/Spec.lean`](lean/LeanGz/Inflate/Spec.lean) and [`Spec/Gzip.lean`](lean/LeanGz/Spec/Gzip.lean): what
+  the formats mean, as plain definitions.
 - [`docs/HANDBACK.md`](docs/HANDBACK.md): **how to use it,** what to pin, and what is trusted.
 - [`docs/FORMAT.md`](docs/FORMAT.md): what the RFCs leave open, what is chosen here, and what
   zlib does.

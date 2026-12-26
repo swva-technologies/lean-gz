@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Bits.Refinement
 import LeanGz.Core.Inflate
-import LeanGz.Refinement.Codes
+import LeanGz.Memory.Refinement
 import LeanGz.Words.Refinement
 
 /-!

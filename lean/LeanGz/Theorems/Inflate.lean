@@ -15,38 +15,6 @@ abbrev Decoded := Array UInt8 × Except Refusal Bits
 
 /-! ## Bytes are only added -/
 
-/-- `b` starts with the bytes of `a`. -/
-def Extends (a b : Array UInt8) : Prop :=
-  a.size ≤ b.size ∧ ∀ p, p < a.size → b.getD p 0 = a.getD p 0
-
-theorem Extends.refl (a : Array UInt8) : Extends a a := ⟨Nat.le_refl _, fun _ _ => rfl⟩
-
-theorem Extends.trans {a b d : Array UInt8} (h : Extends a b) (h' : Extends b d) : Extends a d :=
-  ⟨Nat.le_trans h.1 h'.1, fun p hp => (h'.2 p (Nat.lt_of_lt_of_le hp h.1)).trans (h.2 p hp)⟩
-
-theorem getD_push (a : Array UInt8) (x : UInt8) (p : Nat) :
-    (a.push x).getD p 0 = if p = a.size then x else a.getD p 0 := by
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_push]
-  split <;> rfl
-
-theorem getD_append (a : Array UInt8) (l : List UInt8) (p : Nat) :
-    (a ++ l.toArray).getD p 0 = if p < a.size then a.getD p 0 else l.getD (p - a.size) 0 := by
-  simp only [Array.getD_eq_getD_getElem?, Array.getElem?_append, List.getElem?_toArray,
-    List.getD_eq_getElem?_getD]
-  split <;> rfl
-
-theorem Extends.push (a : Array UInt8) (x : UInt8) : Extends a (a.push x) :=
-  ⟨by simp, fun p hp => by rw [getD_push, ite_eq_right (Nat.ne_of_lt hp)]⟩
-
-theorem Extends.append (a : Array UInt8) (l : List UInt8) : Extends a (a ++ l.toArray) :=
-  ⟨by simp, fun p hp => by rw [getD_append, ite_eq_left hp]⟩
-
-theorem Extends.copyMatch (out : Array UInt8) (distance length : Nat) :
-    Extends out (copyMatch out distance length) := by
-  induction length generalizing out with
-  | zero => exact .refl _
-  | succ length ih => exact (Extends.push _ _).trans (ih _)
-
 theorem readItems_extends (codes : Codes) (capacity : Nat) (bits : Bits) (out : Array UInt8) :
     Extends out (readItems codes capacity bits out).1 := by
   fun_induction readItems codes capacity bits out with
@@ -159,28 +127,5 @@ theorem readLengths_eq (code : Code) (total : Nat) (done : List Nat) (bits : Bit
         · next e => rw [e]; rfl
 
 /-! ## Matches -/
-
-theorem copyMatch_add (out : Array UInt8) (distance a b : Nat) :
-    copyMatch (copyMatch out distance a) distance b = copyMatch out distance (a + b) := by
-  induction a generalizing out with
-  | zero => rw [Nat.zero_add]; rfl
-  | succ a ih => rw [Nat.succ_add]; exact ih _
-
-/-- What repeats from `distance` back is the match. -/
-theorem copyMatch_unique (out : Array UInt8) {distance length : Nat} (f : Nat → UInt8)
-    (h1 : 1 ≤ distance) (h2 : distance ≤ out.size) (old : ∀ p, p < out.size → f p = out.getD p 0)
-    (new : ∀ p, out.size ≤ p → p < out.size + length → f p = f (p - distance)) :
-    ∀ p, p < out.size + length → f p = (copyMatch out distance length).getD p 0 := by
-  induction length generalizing out with
-  | zero => exact old
-  | succ length ih =>
-    have hs : (out.push (out.getD (out.size - distance) 0)).size = out.size + 1 := Array.size_push _
-    intro p hp
-    refine ih (out.push (out.getD (out.size - distance) 0)) (by omega) (fun q hq => ?_)
-      (fun q hq hq' => new q (by omega) (by omega)) p (by omega)
-    rw [getD_push]
-    split
-    · next e => rw [new q (by omega) (by omega), e, old _ (by omega)]
-    · exact old q (by omega)
 
 end LeanGz
