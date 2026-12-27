@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.Matches
-import LeanGz.Theorems.Inflate
+import LeanGz.Inflate.Refinement.Matches
+import LeanGz.Inflate.Refinement.Steps
 
 /-!
 # What the decoder's memory stands for

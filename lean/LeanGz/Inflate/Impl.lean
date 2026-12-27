@@ -47,32 +47,46 @@ The tables and the code lengths come first (`Codes`). Then:
 
 /-- Where the lengths of matches begin. -/
 abbrev lengthsBase : UInt64 := 3040
+
 /-- Where the distances begin. -/
 abbrev distancesBase : UInt64 := 3072
+
 /-- The answer. -/
 abbrev statusAt : UInt64 := 3104
+
 /-- The bytes of input used. -/
 abbrev usedAt : UInt64 := 3105
+
 /-- The bytes of output written. -/
 abbrev writtenAt : UInt64 := 3106
+
 /-- The first byte of input that is not in the buffer. -/
 abbrev inputAt : UInt64 := 3107
+
 /-- The buffer. -/
 abbrev bufferAt : UInt64 := 3108
+
 /-- How many bits it holds. -/
 abbrev countAt : UInt64 := 3109
+
 /-- What is left of the block. -/
 abbrev modeAt : UInt64 := 3110
+
 /-- How many bytes are left of a match or a stored block. -/
 abbrev leftAt : UInt64 := 3111
+
 /-- The distance of the match. -/
 abbrev distanceAt : UInt64 := 3112
+
 /-- Whether the block is the last one. -/
 abbrev lastAt : UInt64 := 3113
+
 /-- Whether the tables are those of the fixed codes. -/
 abbrev fixedAt : UInt64 := 3114
+
 /-- The end of the input. -/
 abbrev tailAt : UInt64 := 3115
+
 /-- What the answer's word holds while there is no answer. -/
 abbrev going : UInt64 := 12
 

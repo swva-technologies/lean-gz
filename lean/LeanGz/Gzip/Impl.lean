@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Core.Inflate
 import LeanGz.Crc32.Impl
+import LeanGz.Inflate.Impl
 
 /-!
 # The gzip decoder
@@ -33,14 +33,19 @@ variable {n c : UInt64}
 
 /-- How many words a call works in. -/
 abbrev size : UInt64 := 3128
+
 /-- The answer. -/
 abbrev statusAt : UInt64 := 3120
+
 /-- The bytes of input used. -/
 abbrev usedAt : UInt64 := 3121
+
 /-- The bytes of output written. -/
 abbrev writtenAt : UInt64 := 3122
+
 /-- The place in the header, and then its length. -/
 abbrev startAt : UInt64 := 3123
+
 /-- The checksum so far. -/
 abbrev crcAt : UInt64 := 3124
 

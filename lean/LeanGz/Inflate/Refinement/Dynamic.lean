@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.Blocks
+import LeanGz.Inflate.Refinement.Blocks
 
 /-!
 # The header of a block with its own codes

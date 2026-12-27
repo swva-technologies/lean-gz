@@ -1,14 +1,55 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Theorems.Capacity
+import LeanGz.Copy.Refinement
+import LeanGz.Inflate.Spec
 
 /-!
 # How the DEFLATE specification goes, a step at a time
 
 Decoding can stop anywhere and go on. So here is what the specification still has to do from the
-middle of a block, and that all it does to the bytes so far is to add to them.
+middle of a block, that all it does to the bytes so far is to add to them, and that it keeps to its capacity.
 -/
 
 namespace LeanGz
+
+/-! ## It keeps to its capacity -/
+
+theorem readItems_size (codes : Codes) (capacity : Nat) (bits : Bits) (out : Array UInt8)
+    (h : out.size ≤ capacity) : (readItems codes capacity bits out).1.size ≤ capacity := by
+  fun_induction readItems codes capacity bits out with
+  | case4 bits out byte rest _ _ ih => exact ih (by simp only [Array.size_push]; omega)
+  | case7 bits out length distance rest _ _ _ ih => exact ih (by rw [copyMatch_size]; omega)
+  | _ => exact h
+
+theorem readBlock_size (type capacity : Nat) (bits : Bits) (out : Array UInt8)
+    (h : out.size ≤ capacity) : (readBlock type capacity bits out).1.size ≤ capacity := by
+  unfold readBlock
+  split
+  · split
+    · exact h
+    · split
+      · exact h
+      · simp only [Array.size_append, List.size_toArray]; omega
+  · exact readItems_size _ _ _ _ h
+  · split
+    · exact h
+    · exact readItems_size _ _ _ _ h
+  · exact h
+
+theorem readBlocks_size (capacity : Nat) (bits : Bits) (out : Array UInt8)
+    (h : out.size ≤ capacity) : (readBlocks capacity bits out).1.size ≤ capacity := by
+  fun_induction readBlocks capacity bits out with
+  | case1 => exact h
+  | case2 bits out header rest _ out' why hb =>
+    have := readBlock_size (header / 2) capacity rest out h; rwa [hb] at this
+  | case3 bits out header rest _ out' rest' hb =>
+    have := readBlock_size (header / 2) capacity rest out h; rwa [hb] at this
+  | case4 bits out header rest _ out' rest' hb _ ih =>
+    have := readBlock_size (header / 2) capacity rest out h; rw [hb] at this; exact ih this
+
+/-- Inflate never gives more bytes than the capacity. -/
+theorem inflate_size (capacity : Nat) (input : List UInt8) :
+    (inflate capacity input).bytes.size ≤ capacity :=
+  readBlocks_size capacity _ #[] (Nat.zero_le _)
 
 /-- What a decoder of blocks gives: the bytes, and the bits after them or a refusal. -/
 abbrev Decoded := Array UInt8 × Except Refusal Bits
@@ -125,7 +166,5 @@ theorem readLengths_eq (code : Code) (total : Nat) (done : List Nat) (bits : Bit
       · split
         · next e => rw [e]
         · next e => rw [e]; rfl
-
-/-! ## Matches -/
 
 end LeanGz

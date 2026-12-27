@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.Dynamic
-import LeanGz.Refinement.Symbols
+import LeanGz.Inflate.Refinement.Dynamic
+import LeanGz.Inflate.Refinement.Symbols
 
 /-!
 # The start of a call, and its rounds

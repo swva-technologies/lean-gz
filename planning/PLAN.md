@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (26 December 2026, version 0.9.0):** steps 1 to 7 and row 8.1 are merged, and row 8.2 of step 8, the layout by unit,
+**Status (26 December 2026, version 0.10.0):** steps 1 to 7 and rows 8.1 and 8.2 are merged, and row 8.3, the last of step 8,
 is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
@@ -15,9 +15,8 @@ merged. A row uses only rows above it.
 | `lean/LeanGz/Decoder/` | **start here:** what every decoder promises. `Refinement.lean` takes any decoder from one call to `Decoder.Keeps` |
 | `lean/LeanGz/Bits/`, `Words/` | reading bits, and lemmas on machine words |
 | `lean/LeanGz/Crc32/`, `Copy/`, `Codes/` | the checksum, the copies of a match and of stored bytes, and the code tables |
-| `lean/LeanGz/Inflate/` | what DEFLATE means. Its code and proofs move next |
-| `lean/LeanGz/Promises.lean` | **then here:** the other promises, as statements |
-| `lean/LeanGz/Spec/`, `Core/`, `Refinement/`, `Theorems/` | what has not moved yet: what the formats mean, the code that runs, the proofs that it does what the specification says, and proofs about the specification alone |
+| `lean/LeanGz/Inflate/`, `Gzip/` | **then here:** what each format means, its decoder, and the proof |
+| `lean/LeanGz/Encoder/` | a simple encoder, and the proof that the specification gives back what it made |
 | `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
 | `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
 | `lean/LeanGzAudit/Layout.lean`, `Roles.lean` | fails the build if a file is outside the layout or imports what its role may not |
@@ -174,17 +173,19 @@ See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decision D17.
 arm64 kernel the core takes 0.81 times the instructions of the direct Rust version, and the budget is
 1.25. It works in 24,960 bytes and takes at most 800 bytes of stack on what we measured. See
 [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decisions D18 to D20. The proof, in
-`lean/LeanGz/Refinement/`, bottom up:
+`lean/LeanGz/Inflate/Refinement/` unless a path is given, bottom up:
 
 | File | Shows that |
 |---|---|
-| `Bits.lean` | the bit buffer holds the next bits of the input |
+| `Steps.lean` | the specification can stop anywhere and go on, and only adds bytes |
+| `Buffer.lean` | the bit buffer holds the next bits of the input |
 | `Copy/Refinement.lean` | a copy leaves the bytes that it should, and reads only bytes that are there |
+| `State.lean` | the decoder's memory stands for a place in the stream |
 | `Matches.lean`, `Symbols.lean` | the loop over symbols does what `readItems` does, up to the call's limit |
 | `Blocks.lean`, `Dynamic.lean` | each kind of header leaves the state that its block starts from |
 | `Rounds.lean` | the outer loop reaches the end, a refusal or the limit, and its rounds are paid for |
 | `SameCall.lean` | the record of what memory held before a call is never changed |
-| `Inflate.lean` | `inflate_keeps`, with `Decoder/Refinement.lean` for many calls |
+| `Keeps.lean` | `inflate_keeps`, with `Decoder/Refinement.lean` for many calls |
 
 ## Step 6. Gzip
 
@@ -196,13 +197,13 @@ arm64 kernel the core takes 0.81 times the instructions of the direct Rust versi
 **The result:** the whole of `Gzip.Promise`, for one call and for any sequence of calls. A real arm64
 `Image.gz` unpacks to what gzip gives, with 0.85 times the instructions of the direct Rust version. A quarter
 of them were the checksum's, until step 7. A call takes at most 896 bytes of stack on what we measured. See [`MEASUREMENTS.md`](../docs/MEASUREMENTS.md) and decisions D21 to D23. The proof, in
-`lean/LeanGz/Refinement/`, bottom up:
+`lean/LeanGz/`, bottom up:
 
 | File | Shows that |
 |---|---|
 | `Memory/Refinement.lean` | what another core did to a part of the memory is what it did to the whole |
-| `Header.lean` | the header is accepted, refused and measured as `headerLength` says |
-| `Gzip.lean` | the checksum and the trailer are right after every call, and `gunzip_keeps` |
+| `Gzip/Refinement.lean`, first part | the header is accepted, refused and measured as `headerLength` says |
+| the rest of it | the checksum and the trailer are right after every call, and `gunzip_keeps` |
 
 ## Step 7. Measurements as gates, and the hand-back
 
@@ -229,8 +230,7 @@ the kernel took 17.7% fewer instructions than in step 6. With Lean 4.37.1 (decis
 ## Step 8. One directory for each thing that is specified
 
 Decision D27 has the rules. No statement, proof or core changes, apart from imports, `noncomputable`, and one
-instance of the specification that Lean could not mark so as it was written. The list of modules that have not
-moved is in `LeanGzAudit/Roles.lean`.
+instance of the specification that Lean could not mark so as it was written.
 
 | Row | Work | Done when |
 |---|---|---|
@@ -241,6 +241,8 @@ moved is in `LeanGzAudit/Roles.lean`.
 **Row 8.1:** every theorem has the statement it had, every core compiles to the same instructions, and the replay
 has the same inputs and answers. A clean `lake build LeanGz` on four processors took 52.0 s and 48.3 s before, and
 54.8 s and 52.7 s after. So there is no gain, and perhaps a loss of a few seconds.
+
+**Rows 8.2 and 8.3:** the same checks, with the same result. All 43 modules are in ten units, and the list is gone.
 
 ## What is trusted
 

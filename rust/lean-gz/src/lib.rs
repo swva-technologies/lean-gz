@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Unpacks a gzip member (RFC 1952) into memory that the caller supplies.
 //!
-//! The decoder is Lean code, `LeanGz.Core.Gzip`, that `build.rs` compiles and links. It is proved
-//! to do what `LeanGz.Spec.Gzip` says, on every input, inside the memory it is given and in a
+//! The decoder is Lean code, `LeanGz.Gzip.Impl`, that `build.rs` compiles and links. It is proved
+//! to do what `LeanGz.Gzip.Spec` says, on every input, inside the memory it is given and in a
 //! bounded amount of work. So [`Answer::Done`] means that the checksum and the length at the end of
 //! the member are those of the bytes in the output. This crate decides nothing: it hands memory to the decoder and gives
 //! its answer a type.

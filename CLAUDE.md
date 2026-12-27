@@ -9,7 +9,7 @@ status and order of work are in `planning/PLAN.md`, decisions in `docs/DECISIONS
 Lean-gz is a proved gzip and DEFLATE decoder for Odo, a virtual machine monitor for the
 seLe4n microkernel. Its cores (CRC-32, inflate and gzip) are specified and proved in Lean 4,
 compiled to C and linked into Rust. Every input byte is hostile.
-Lean 4.37.1, workspace version `0.9.0`.
+Lean 4.37.1, workspace version `0.10.0`.
 
 ## Commands
 
@@ -31,16 +31,25 @@ LZ4, file or stream I/O, and threads. Leave no stubs for them.
 
 - **No `sorry`, `admit`, `axiom` or `native_decide`.** Only `propext`, `Classical.choice` and
   `Quot.sound`.
-- **A promise changes only in `lean/LeanGz/Promises.lean` or in a unit's `Spec.lean`,** in a pull
-  request that says so. If one is false or too strong, stop and report it. Never weaken it quietly.
+- **A promise changes only in a unit's `Spec.lean`,** in a pull request that says so. If one is
+  false or too strong, stop and report it. Never weaken it quietly.
 - **The specification changes only in a pull request that says so.** `docs/FORMAT.md` changes
   with it, and `scripts/compare_zlib.py` explains any new difference from zlib by its cause.
-- **`LeanGz` imports only Lean core and `Std`.** A specification imports only specifications.
-- **The running code is the proved code.** `Spec` files say what a core does, `Impl` files are
-  the code that runs, `Refinement` files prove that they agree. Until step 8 of the plan is done, some
-  are still in the directories `Spec/`, `Core/`, `Refinement/` and `Theorems/` of `lean/LeanGz/`.
-  Never write a core a second time in Rust. The one exception is a direct Rust version in the test
-  program, for comparing instruction counts; nothing else may use it.
+- **`LeanGz` imports only Lean core and `Std`.**
+- **One directory of `lean/LeanGz/` for each thing that is specified,** or for a proof about several
+  (decision D27). It has up to four files, none of them empty:
+  - `Spec.lean`: what the thing means and what is promised of it, `noncomputable`. It imports only
+    `Spec` files.
+  - `Impl.lean`: the code that runs. Code is nowhere else. Its only theorems are those that it needs
+    to compile.
+  - `Refinement.lean`: the proof that the code does what `Spec` says.
+  - `Theorems.lean`: whatever else is proved. Only another `Theorems` file imports it.
+
+  A file past about 2,000 lines becomes a directory, and the file of that name only imports its parts.
+  If something fits none of the four, stop and ask the maintainer.
+- **The running code is the proved code.** Never write a core a second time in Rust. The one
+  exception is a direct Rust version in the test program, for comparing instruction counts; nothing
+  else may use it.
 - **A core stands alone.** It works on machine words and on memory the caller gives it,
   allocates nothing, is total on every input, and links with no other code or data. It reaches
   memory only through a few one-line loads and stores that each take a proof of their bounds.

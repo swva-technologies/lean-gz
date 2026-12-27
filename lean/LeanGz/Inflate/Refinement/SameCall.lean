@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Codes.Refinement
 import LeanGz.Copy.Refinement
-import LeanGz.Core.Inflate
+import LeanGz.Inflate.Impl
 
 /-!
 # A call keeps what it knows of the memory before it
@@ -298,4 +298,6 @@ theorem decode_before (first limit : UInt64) (t : Input n) (out : Output c) (m :
 theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m : Mem n c size) :
     (call n c first limit t out m).before = m.before := decode_before ..
 
-end LeanGz.Core.Inflate
+end Inflate
+
+end LeanGz.Core

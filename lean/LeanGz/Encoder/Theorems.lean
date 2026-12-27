@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Bits.Theorems
-import LeanGz.Spec.Encode
+import LeanGz.Encoder.Spec
 
 /-!
 # What the encoder makes decodes to what it was given

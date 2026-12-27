@@ -66,4 +66,12 @@ noncomputable def gunzip (capacity : Nat) (input : List UInt8) : Result :=
       checkTrailer body.bytes.toList (input.drop (header + used))
       return header + used + 8⟩
 
+/-! ## What is promised -/
+
+/-- The most work the gzip core may do. -/
+noncomputable def Gzip.budget : Budget := ⟨1024, 4, 8192⟩
+
+/-- **C. Gzip.** What the core for one gzip member promises. -/
+def Gzip.Promise (d : Decoder) : Prop := d.Keeps gunzip Gzip.budget
+
 end LeanGz

@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Promises
+import LeanGz.Encoder.Spec
 import LeanGzAudit.SpecCopies
 
 /-!
