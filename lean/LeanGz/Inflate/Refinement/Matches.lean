@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Codes.Refinement
-import LeanGz.Refinement.Bits
+import LeanGz.Inflate.Refinement.Buffer
 
 /-!
 # Reading a match
@@ -90,6 +90,7 @@ theorem entry_ends (h : Window input ready i buf count rest) {table : List (Nat 
   by_cases hc : count.toNat < e.2 <;> simp only [hc, ite_true, ite_false] <;> rfl
 
 theorem lengthTable_bounds : ∀ e ∈ lengthTable, 3 ≤ e.1 ∧ e.1 < 2 ^ 15 ∧ e.2 ≤ 5 := by decide
+
 theorem distanceTable_bounds : ∀ e ∈ distanceTable, 1 ≤ e.1 ∧ e.1 < 2 ^ 15 ∧ e.2 ≤ 13 := by decide
 
 /-- **The rest of a match**, whose length has symbol `s`. -/

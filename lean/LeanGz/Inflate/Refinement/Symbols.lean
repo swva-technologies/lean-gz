@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.State
+import LeanGz.Inflate.Refinement.State
 
 /-!
 # The symbols of a block

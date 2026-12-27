@@ -11,7 +11,6 @@ Lean's own environment.
 
 * A `Spec` imports only `Spec` files, so a reader of a promise never needs the code or a proof.
 * Nothing but a `Theorems` file imports a `Theorems` file.
-* No unit imports a module that has not moved yet.
 * No file is empty. One that has parts holds nothing itself and imports them all.
 
 `LeanGzAudit.Compiled` checks that code is only in `Impl` files.
@@ -48,8 +47,6 @@ run_cmd do
     for other in imported do
       let some role' := roleOf? other | continue
       unless mayImport role role' do wrong := wrong.push s!"{name} may not import {other}"
-      if isUnmoved other && !isUnmoved name then
-        wrong := wrong.push s!"{name} imports {other}, which has not moved"
     let parts := names.filter fun n => n.getPrefix == name
     if parts.isEmpty then
       if data.constNames.isEmpty then wrong := wrong.push s!"{name} is empty"
@@ -57,11 +54,9 @@ run_cmd do
       unless data.constNames.isEmpty do wrong := wrong.push s!"{name} has parts, so it may only import"
       for part in parts do
         unless imported.contains part do wrong := wrong.push s!"{name} does not import its part {part}"
-  for (name, _) in unmoved do
-    unless names.contains name do wrong := wrong.push s!"{name} has moved: take it off the list"
   if checked < 2 then wrong := wrong.push "no modules found: the audit read nothing"
   unless wrong.isEmpty do
     throwError m!"layout audit failed:\n{"\n".intercalate wrong.toList}"
-  logInfo m!"layout audit: {checked} modules in their places, {unmoved.length} of them not moved yet"
+  logInfo m!"layout audit: {checked} modules in their places"
 
 end LeanGzAudit

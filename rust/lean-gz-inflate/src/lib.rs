@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Decodes a DEFLATE stream (RFC 1951) into memory that the caller supplies.
 //!
-//! The decoder is Lean code, `LeanGz.Core.Inflate`, that `build.rs` compiles and links. It is proved
+//! The decoder is Lean code, `LeanGz.Inflate.Impl`, that `build.rs` compiles and links. It is proved
 //! to do what `LeanGz.Inflate.Spec` says, on every input, inside the memory it is given and in a
 //! bounded amount of work. This crate decides nothing: it hands memory to the decoder and gives
 //! its answer a type.

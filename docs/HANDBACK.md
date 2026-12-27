@@ -5,9 +5,9 @@ Everything that Odo needs to use Lean-gz: what to pin, what to call, what is pro
 
 ## Pin one commit
 
-Pin the commit that merged step 7 of the plan, version 0.7.0: `e53c6394cfa57f515b3234de3e56d9bb303a5332`. Step 8
-moves the Lean files, and what this page says of files is about the current ones. When step 8 is done, this page will
-name the commit to move to and the imports that change. Use the same one in Cargo and in Lake.
+Odo pins the commit that merged step 7 of the plan, version 0.7.0: `e53c6394cfa57f515b3234de3e56d9bb303a5332`.
+The code that runs is the same since then, so there is no hurry to move. To move, pin the commit that merged step 8,
+version 0.10.0, and make the changes [below](#what-changes-from-version-070). Use the same commit in Cargo and in Lake.
 
 | For | Name |
 |---|---|
@@ -36,6 +36,31 @@ rev = "<commit>"
 - We built a small loader for `aarch64-unknown-none-softfloat` and a Lean package that uses
   `gunzip_keeps`, each with such a pin and outside this repository.
 - Odo's `scripts/check_dependency_policy.py` lists what may be used, so it needs an entry for Lean-gz.
+
+## What changes from version 0.7.0
+
+The Rust crates, the C functions, the code that runs, and the name and statement of every theorem are the same.
+The Lean files have moved, and the specification is `noncomputable` now, so that nothing can link it in place of
+the proved code (decisions [D27 and D28](DECISIONS.md#d27-one-directory-for-each-thing-that-is-specified)).
+In Odo, as of its version 0.2.7:
+
+| Odo's file | Change |
+|---|---|
+| `Odo/KernelLoad/Spec.lean` | import `LeanGz.Gzip.Spec`, not `LeanGz.Spec.Gzip`. Mark `wordAt`, `headerOf`, `peek`, `unpack`, `placeFor`, `early`, `settle` and `load` `noncomputable` |
+| `Odo/KernelLoad/Refinement.lean` | import `LeanGz.Gzip.Refinement`, not `LeanGz.Refinement.Gzip` |
+| `Odo/KernelLoad/Theorems.lean` | import `LeanGz.Bits.Theorems` too, for `numberOf_lt` |
+| `tests/WholeKernelLoadVectors.lean` | import `LeanGz.Encoder.Spec`, not `LeanGz.Spec.Encode`, and `LeanGzAudit.SpecCopies`. After the `open` line, add the command below, which compiles the specification for that test alone |
+| `tests/ModuleAudit.lean` | a specification may import a module of `LeanGz` whose name ends in `.Spec`, not one that starts with `LeanGz.Spec` |
+| `scripts/test_gates.py` | the round-trip theorem is in `lean/LeanGz/Encoder/Theorems.lean`, and the planted import is `LeanGz.Gzip.Impl` |
+| `docs/DEVELOPMENT.md`, `tests/TheoremSurface.lean` | the text that names `Promises.lean`, which is gone: promises are in the `Spec.lean` files |
+
+```lean
+compile_specifications LeanGz.gunzip LeanGz.gzipStored LeanGz.numberOf
+  wordAt headerOf peek unpack placeFor early settle load
+```
+
+We made the changes to the first four files in a copy of Odo. Its proofs about loading a kernel build, and its
+vectors are the same bytes as before. The others are read from Odo's code and not tried.
 
 ## The Rust API
 
@@ -124,9 +149,9 @@ wrong length. The Rust crates are the supported way in.
 | `bounded`, `bounded_together` | at most `1024 * input + 4 * output + 8192` rounds of loops, the last number for each call |
 | `resumable` | stopping between calls changes nothing |
 
-[`Promises.lean`](../lean/LeanGz/Promises.lean) and
-the `Spec.lean` files of [`Decoder`](../lean/LeanGz/Decoder/Spec.lean), [`Inflate`](../lean/LeanGz/Inflate/Spec.lean),
-[`Crc32`](../lean/LeanGz/Crc32/Spec.lean) and [`Codes`](../lean/LeanGz/Codes/Spec.lean) have the statements, in plain numbers. The specification is
+The `Spec.lean` files of [`Decoder`](../lean/LeanGz/Decoder/Spec.lean), [`Gzip`](../lean/LeanGz/Gzip/Spec.lean),
+[`Inflate`](../lean/LeanGz/Inflate/Spec.lean), [`Crc32`](../lean/LeanGz/Crc32/Spec.lean),
+[`Codes`](../lean/LeanGz/Codes/Spec.lean) and [`Encoder`](../lean/LeanGz/Encoder/Spec.lean) have the statements, in plain numbers. The specification is
 `LeanGz.gunzip : (capacity : Nat) → List UInt8 → Result`. The conditions that the statements carry are
 in the [plan](../planning/PLAN.md#conditions-the-statements-carry).
 

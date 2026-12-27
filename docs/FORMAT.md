@@ -2,7 +2,7 @@
 # What the RFCs leave open
 
 The specification, [`inflate`](../lean/LeanGz/Inflate/Spec.lean) and
-[`gunzip`](../lean/LeanGz/Spec/Gzip.lean), gives every input exactly one
+[`gunzip`](../lean/LeanGz/Gzip/Spec.lean), gives every input exactly one
 result. RFC 1951 and RFC 1952 do not, and real decoders differ. Each choice is below, beside
 what zlib 1.3 does. `scripts/compare_zlib.py` asks both the same 29,121 questions from a
 fixed seed. It finds six kinds of difference, marked **differs**, checks the cause of each,

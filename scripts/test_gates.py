@@ -30,23 +30,21 @@ FACE_CRC32 = [*FACE[:-1], "lean-gz-crc32"]
 FACE_GZIP = [*FACE[:-1], "lean-gz"]
 REPLAY = [*CARGO, "run", "--manifest-path", "rust/Cargo.toml", "-p", "lean-gz-test"]
 COMPARE = ["sh", "-c", 'lake build answers && exec "$0" scripts/compare_zlib.py', sys.executable]
-PROMISES = "lean/LeanGz/Promises.lean"
 KEPT = "lean/LeanGzAudit/Kept.lean"
 CONSISTENT = "lean/LeanGzAudit/Consistent.lean"
 INFLATE = "lean/LeanGz/Inflate/Spec.lean"
-GZIP = "lean/LeanGz/Spec/Gzip.lean"
+GZIP = "lean/LeanGz/Gzip/Spec.lean"
 DECODER = "lean/LeanGz/Decoder/Spec.lean"
 MEMORY = "lean/LeanGz/Memory/Impl.lean"
-CORE = "lean/LeanGz/Core/Inflate.lean"
+CORE = "lean/LeanGz/Inflate/Impl.lean"
 COPY = "lean/LeanGz/Copy/Impl.lean"
 CRC32 = "lean/LeanGz/Crc32/Impl.lean"
-GZIP_CORE = "lean/LeanGz/Core/Gzip.lean"
+GZIP_CORE = "lean/LeanGz/Gzip/Impl.lean"
 CODES = "lean/LeanGz/Codes/Impl.lean"
 FACE_CODE = "rust/lean-gz-inflate/src/lib.rs"
 GZIP_CODE = "rust/lean-gz/src/lib.rs"
 CRC32_CALLS = "rust/lean-gz-crc32/build.rs"
 VECTORS = "lean/Vectors.lean"
-ROLES = "lean/LeanGzAudit/Roles.lean"
 HEADER = "-- SPDX-License-Identifier: MIT\n"
 DOC = "/-- Planted. -/\n"
 
@@ -140,10 +138,6 @@ CASES = [
     ("a refinement that rests on more than it needs",
      plant_module("Refinement", "import LeanGz.Bits.Theorems\n" + THEOREM),
      LAYOUT, "LeanGz.Planted.Refinement may not import LeanGz.Bits.Theorems"),
-    ("a unit that rests on a module that has not moved",
-     plant_module("Refinement", "import LeanGz.Core.Inflate\n" + THEOREM), LAYOUT, "which has not moved"),
-    ("a module that has moved, on the list of the others",
-     replace(ROLES, "[`Capacity,", "[`Planted, `Capacity,"), LAYOUT, "take it off the list"),
     ("a module outside the layout", plant_module("Notes", THEOREM), LAYOUT, "LeanGz.Planted.Notes is outside the layout"),
     ("an empty file", plant_module("Spec", ""), LAYOUT, "LeanGz.Planted.Spec is empty"),
     ("a file with parts and a theorem of its own",
@@ -160,7 +154,7 @@ CASES = [
      COMPILED, "LeanGz.planted has code, but LeanGz.Decoder.Spec is no `Impl` file"),
     ("a proof that runs", append("lean/LeanGz/Bits/Refinement.lean", DOC + "def LeanGz.planted (n : Nat) : Nat := n * n + 1\n"),
      COMPILED, "LeanGz.planted has code, but LeanGz.Bits.Refinement is no `Impl` file"),
-    ("no docstring", append(PROMISES, "def LeanGz.planted : Nat := 0\n"), LEAN, "missing doc"),
+    ("no docstring", append(GZIP, "def LeanGz.planted : Nat := 0\n"), LEAN, "missing doc"),
     ("a wrong polynomial", replace("lean/LeanGz/Crc32/Spec.lean", "0xedb88320", "0xedb88321"),
      EXAMPLES, "Examples.lean"),
     ("a wrong distance", replace(INFLATE, "(1537, 9)", "(1536, 9)"), COMPARE, "UNEXPLAINED"),
@@ -198,13 +192,13 @@ CASES = [
     ("an incomplete code let through by the core", replace(CODES, "if total ≤ 1 then 2", "if total ≤ 2 then 2"),
      FACE, "Codes/Refinement/Build.lean"),
     ("a lookup of more bits than the table has", replace(CORE, "Codes.read 2047", "Codes.read 4095"),
-     FACE, "Core/Inflate.lean"),
+     FACE, "Inflate/Impl.lean"),
     ("a match from before the output",
      replace(CORE, "if hd : 1 ≤ distance ∧ distance ≤ o then", "if hd : 1 ≤ distance ∧ distance ≤ o + 1 then"),
-     FACE, "Core/Inflate.lean"),
+     FACE, "Inflate/Impl.lean"),
     ("tables of the fixed codes built for each block", replace(CORE, "if fixed = 1 then", "if fixed = 2 then"),
-     FACE, "Refinement/Blocks.lean"),
-    ("a wrong length for a symbol", replace(CORE, "else 4128", "else 4112"), FACE, "Refinement/Rounds.lean"),
+     FACE, "Inflate/Refinement/Blocks.lean"),
+    ("a wrong length for a symbol", replace(CORE, "else 4128", "else 4112"), FACE, "Inflate/Refinement/Rounds.lean"),
     ("a work area one word too far",
      replace(FACE_CODE, "self.work.as_mut_ptr(),", "self.work.as_mut_ptr().wrapping_add(1),"),
      REPLAY, "inflate, compiled from Lean: after 0 answers, one differs"),
@@ -215,11 +209,11 @@ CASES = [
             "    lent.setWork 0 (m.workWord 0 rfl) (by decide))\nend LeanGz.Core\n"),
      COMPILED, "uses memory while it is lent"),
     ("another mark at the start of a gzip member", replace(GZIP_CORE, "0x088b1f", "0x088b1e"),
-     FACE_GZIP, "Refinement/Header.lean"),
+     FACE_GZIP, "Gzip/Refinement.lean"),
     ("a checksum that is not compared", replace(GZIP_CORE, "if sent &&& 0xffffffff ≠ crc then", "if crc ≠ crc then"),
-     FACE_GZIP, "Refinement/Gzip.lean"),
+     FACE_GZIP, "Gzip/Refinement.lean"),
     ("a checksum of too few bytes", replace(GZIP_CORE, "out old (written - old)", "out old (written - old - 1)"),
-     FACE_GZIP, "Core/Gzip.lean"),
+     FACE_GZIP, "Gzip/Impl.lean"),
     ("memory lent from the wrong word", replace(MEMORY, "((uint64_t *)#4 + #5)", "((uint64_t *)#4 + #5 + 1)"),
      REPLAY, "gzip, compiled from Lean: after 0 answers, one differs"),
     ("the output lent from the wrong byte", replace(MEMORY, "((uint8_t const *)#5 + #6)", "((uint8_t const *)#5 + #6 + 1)"),

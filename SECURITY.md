@@ -14,7 +14,7 @@ repository. Include the commit, a description, and a reproducer if you have one.
 
 - An input that makes a core read or write outside the memory it was given, answer something
   other than the specification says, or work longer than its stated bound.
-- A promise in `lean/LeanGz/Promises.lean` or in a `Spec.lean` under `lean/LeanGz/` that does not mean what its comment says, or that
+- A promise in a `Spec.lean` under `lean/LeanGz/` that does not mean what its comment says, or that
   holds only because its conditions cannot be met.
 - A place where the specification accepts what the RFCs forbid, other than those that
   `docs/FORMAT.md` lists.

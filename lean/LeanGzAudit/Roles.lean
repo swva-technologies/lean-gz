@@ -31,23 +31,9 @@ inductive Role where
   | theorems
   deriving BEq
 
-/-- The modules that are still where they were before the units, each with the role it plays there. **This
-list only gets shorter:** a pull request that moves a module takes it out, and none adds one. The audit of the
-layout refuses an entry that names no module. -/
-def unmoved : List (Name × Role) :=
-  [(`LeanGz.Promises, .spec)] ++
-  [`Encode, `Gzip].map (fun n => (`LeanGz.Spec ++ n, .spec)) ++
-  [`Gzip, `Inflate].map (fun n => (`LeanGz.Core ++ n, .impl)) ++
-  [`Bits, `Blocks, `Dynamic, `Gzip, `Header, `Inflate, `Matches, `Rounds, `SameCall, `State,
-    `Symbols].map (fun n => (`LeanGz.Refinement ++ n, .theorems)) ++
-  [`Capacity, `Inflate, `RoundTrip].map (fun n => (`LeanGz.Theorems ++ n, .theorems))
-
-/-- Whether a module is still where it was before the units. -/
-def isUnmoved (module : Name) : Bool := (unmoved.lookup module).isSome
-
 /-- The role of a module of `LeanGz`, or `none` if it is outside the layout. -/
 def roleOf? (module : Name) : Option Role :=
-  unmoved.lookup module <|> match module.components with
+  match module.components with
     | [`LeanGz, _, `Spec] => some .spec
     | [`LeanGz, _, `Impl] => some .impl
     | [`LeanGz, _, `Refinement] | [`LeanGz, _, `Refinement, _] => some .refinement

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Decoder.Refinement
-import LeanGz.Refinement.Rounds
-import LeanGz.Refinement.SameCall
+import LeanGz.Inflate.Refinement.Rounds
+import LeanGz.Inflate.Refinement.SameCall
 
 /-!
 # The DEFLATE decoder does what its specification says

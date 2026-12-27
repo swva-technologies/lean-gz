@@ -244,8 +244,7 @@ places. 88 definitions outside the cores had compiled code, and 47 theorems were
 code in the import graph. Now a reader of a promise opens one `Spec` file and those that it imports, and the audit makes
 sure that no code and no proof is among them.
 
-`LeanGzAudit/Roles.lean` says which file holds what, and holds the list of the modules that have not
-moved. `LeanGzAudit/Layout.lean` reads the modules and their imports from Lean's environment.
+`LeanGzAudit/Roles.lean` says which file holds what. `LeanGzAudit/Layout.lean` reads the modules and their imports from Lean's environment.
 `LeanGzAudit/Compiled.lean` reads the compiled form of every module, and refuses code outside an `Impl` file. Code that Lean makes for a type
 is allowed: its fields, the choice between its constructors, and the instances that it derives. So is
 that of a tactic, and of the lemmas about a `match`.
