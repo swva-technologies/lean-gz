@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Promises
 import LeanGz.Refinement.Header
 import LeanGz.Refinement.Inflate
 

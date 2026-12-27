@@ -125,7 +125,8 @@ wrong length. The Rust crates are the supported way in.
 | `resumable` | stopping between calls changes nothing |
 
 [`Promises.lean`](../lean/LeanGz/Promises.lean) and
-[`Decoder/Spec.lean`](../lean/LeanGz/Decoder/Spec.lean) have the statements, in plain numbers. The specification is
+the `Spec.lean` files of [`Decoder`](../lean/LeanGz/Decoder/Spec.lean), [`Inflate`](../lean/LeanGz/Inflate/Spec.lean),
+[`Crc32`](../lean/LeanGz/Crc32/Spec.lean) and [`Codes`](../lean/LeanGz/Codes/Spec.lean) have the statements, in plain numbers. The specification is
 `LeanGz.gunzip : (capacity : Nat) → List UInt8 → Result`. The conditions that the statements carry are
 in the [plan](../planning/PLAN.md#conditions-the-statements-carry).
 

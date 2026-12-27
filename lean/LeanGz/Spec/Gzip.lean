@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Spec.Crc32
-import LeanGz.Spec.Inflate
+import LeanGz.Crc32.Spec
+import LeanGz.Inflate.Spec
 
 /-!
 # Gzip

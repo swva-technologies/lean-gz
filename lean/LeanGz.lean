@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Codes.Theorems
 import LeanGz.Promises
 import LeanGz.Theorems.Capacity
-import LeanGz.Refinement.Crc32
 import LeanGz.Refinement.Gzip
 import LeanGz.Refinement.Inflate
 import LeanGz.Theorems.RoundTrip
@@ -16,5 +16,5 @@ means and what is promised of it, `Impl` is the code that runs, `Refinement` pro
 `Spec` says, and `Theorems` holds what else is proved. `LeanGzAudit.Layout` checks who may import whom.
 
 `Core`, `Refinement`, `Spec`, `Theorems` and `Promises` hold what has not moved into a unit yet. `Promises` and
-`Decoder.Spec` state every theorem the project exists to prove: read them first.
+the `Spec` files state every theorem the project exists to prove: read them first.
 -/

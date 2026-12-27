@@ -257,7 +257,8 @@ run_cmd do
   for h : i in [0:env.header.moduleNames.size] do
     let name := env.header.moduleNames[i]
     unless name.getRoot == `LeanGz do continue
-    let code := (declMapExt.getModuleEntries env i).filter (· matches .fdecl ..)
+    -- Functions with a body, and those whose body is C text.
+    let code := declMapExt.getModuleEntries env i
     if roleOf? name == some .impl then
       inPlace := inPlace + code.size
       continue

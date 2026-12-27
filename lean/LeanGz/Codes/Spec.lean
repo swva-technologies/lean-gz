@@ -81,7 +81,20 @@ def FewDistances (lengths : List Nat) : Prop :=
 
 noncomputable instance (lengths : List Nat) : Decidable (Complete lengths) :=
   inferInstanceAs (Decidable (_ = _))
+
 noncomputable instance (lengths : List Nat) : Decidable (FewDistances lengths) := by
   unfold FewDistances; infer_instance
+
+/-! ## What is promised
+
+It is about the specification alone. -/
+
+/-- **Codes are unambiguous.** Unless some lengths ask for more words than there are, each
+symbol's word reads back as that symbol, whatever follows it. -/
+def Codes.Promise : Prop :=
+  ∀ lengths symbol rest, (∀ n ∈ lengths, n ≤ longestWord) →
+    used lengths ≤ 2 ^ longestWord →
+    lengths.getD symbol 0 ≠ 0 →
+    (codeOf lengths).read (wordOf lengths symbol ++ rest) = .ok (symbol, rest)
 
 end LeanGz

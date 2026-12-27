@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: MIT
 import LeanGz.Core.Gzip
-import LeanGz.Refinement.Crc32
+import LeanGz.Crc32.Refinement
 import LeanGz.Refinement.Matches
+import LeanGz.Spec.Gzip
 
 /-!
 # The gzip header

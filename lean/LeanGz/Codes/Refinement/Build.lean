@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Core.Codes
+import LeanGz.Codes.Impl
+import LeanGz.Codes.Refinement.Unambiguous
 import LeanGz.Memory.Refinement
-import LeanGz.Theorems.Codes
 
 /-!
 # Building the code tables
@@ -267,6 +267,7 @@ noncomputable def placeIn (lengths : List Nat) (s : Nat) : Nat :=
   placeOf lengths (lengths.getD s 0) + rank lengths s
 
 section
+
 variable {lengths : List Nat} {s t : Nat}
 
 theorem placeIn_lt_iff (h : lengths.getD s 0 ≠ 0) (k : Nat) :

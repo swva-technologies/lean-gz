@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Copy.Refinement
 import LeanGz.Spec.Gzip
 
 /-!
@@ -6,12 +7,6 @@ import LeanGz.Spec.Gzip
 -/
 
 namespace LeanGz
-
-theorem copyMatch_size (out : Array UInt8) (distance length : Nat) :
-    (copyMatch out distance length).size = out.size + length := by
-  induction length generalizing out with
-  | zero => rfl
-  | succ n ih => simp only [copyMatch, ih, Array.size_push]; omega
 
 theorem readItems_size (codes : Codes) (capacity : Nat) (bits : Bits) (out : Array UInt8)
     (h : out.size ≤ capacity) : (readItems codes capacity bits out).1.size ≤ capacity := by

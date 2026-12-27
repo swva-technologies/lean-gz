@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Core.Crc32
 import LeanGz.Core.Inflate
+import LeanGz.Crc32.Impl
 
 /-!
 # The gzip decoder

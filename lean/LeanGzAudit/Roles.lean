@@ -36,11 +36,11 @@ list only gets shorter:** a pull request that moves a module takes it out, and n
 layout refuses an entry that names no module. -/
 def unmoved : List (Name × Role) :=
   [(`LeanGz.Promises, .spec)] ++
-  [`Codes, `Crc32, `Encode, `Gzip, `Inflate].map (fun n => (`LeanGz.Spec ++ n, .spec)) ++
-  [`Codes, `Copy, `Crc32, `Gzip, `Inflate].map (fun n => (`LeanGz.Core ++ n, .impl)) ++
-  [`Bits, `Blocks, `Codes, `CodesBuild, `Copy, `Crc32, `Dynamic, `Fold, `Gzip, `Header, `Inflate, `Matches,
-    `Rounds, `SameCall, `State, `Symbols].map (fun n => (`LeanGz.Refinement ++ n, .theorems)) ++
-  [`Capacity, `Codes, `Inflate, `RoundTrip].map (fun n => (`LeanGz.Theorems ++ n, .theorems))
+  [`Encode, `Gzip].map (fun n => (`LeanGz.Spec ++ n, .spec)) ++
+  [`Gzip, `Inflate].map (fun n => (`LeanGz.Core ++ n, .impl)) ++
+  [`Bits, `Blocks, `Dynamic, `Gzip, `Header, `Inflate, `Matches, `Rounds, `SameCall, `State,
+    `Symbols].map (fun n => (`LeanGz.Refinement ++ n, .theorems)) ++
+  [`Capacity, `Inflate, `RoundTrip].map (fun n => (`LeanGz.Theorems ++ n, .theorems))
 
 /-- Whether a module is still where it was before the units. -/
 def isUnmoved (module : Name) : Bool := (unmoved.lookup module).isSome

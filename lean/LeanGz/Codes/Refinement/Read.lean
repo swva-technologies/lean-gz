@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.CodesBuild
+import LeanGz.Codes.Refinement.Build
+import LeanGz.Inflate.Spec
 
 /-!
 # The code tables do what the specification says

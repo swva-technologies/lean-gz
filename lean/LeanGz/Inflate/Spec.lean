@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Spec.Codes
+import LeanGz.Codes.Spec
+import LeanGz.Copy.Spec
 
 /-!
 # DEFLATE
@@ -221,12 +222,6 @@ noncomputable def readItem (codes : Codes) (bits : Bits) : Except Refusal (Item 
     else if symbol = 256 then .ok (.finish, bits)
     else readCopy codes.distances symbol bits
 
-/-- Appends `length` bytes, each a copy of the one `distance` before it. The two ranges may
-overlap. -/
-noncomputable def copyMatch (out : Array UInt8) (distance : Nat) : (length : Nat) → Array UInt8
-  | 0 => out
-  | length + 1 => copyMatch (out.push (out.getD (out.size - distance) 0)) distance length
-
 theorem readEntry_shorter {table : List (Nat × Nat)} {i n : Nat} {bits rest : Bits}
     (h : readEntry table i bits = .ok (n, rest)) : rest.length ≤ bits.length := by
   unfold readEntry at h
@@ -370,5 +365,14 @@ of the last one is ignored, as zlib does. -/
 noncomputable def inflate (capacity : Nat) (input : List UInt8) : Result :=
   let (bytes, ending) := readBlocks capacity (bitsOf input) #[]
   ⟨bytes, ending.map fun rest => input.length - rest.length / 8⟩
+
+/-! ## What is promised -/
+
+/-- The most work the inflate core may do. `planning/PLAN.md` derives the numbers from the
+design of the tables. -/
+noncomputable def Inflate.budget : Budget := ⟨1024, 4, 8192⟩
+
+/-- **B. Inflate.** What the core for one DEFLATE stream promises. -/
+def Inflate.Promise (d : Decoder) : Prop := d.Keeps inflate Inflate.budget
 
 end LeanGz

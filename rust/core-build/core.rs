@@ -18,7 +18,7 @@ use std::process::Command;
 
 /// A core to link: a Lean module, those it calls, and what it exports.
 pub(crate) struct Core {
-    /// The module, after `LeanGz.Core.`.
+    /// Its name: that of its unit, or of its module after `LeanGz.Core.` until it is in one.
     pub(crate) module: &'static str,
     /// The other modules with code that it calls.
     pub(crate) with: &'static [&'static str],
@@ -52,8 +52,8 @@ impl Core {
         run(Command::new("lake")
             .current_dir(&root)
             // The proof is built too: a core never links without it.
-            .args(["build", &format!("LeanGz.Refinement.{module}")])
-            .args(modules().map(|module| format!("LeanGz.Core.{module}:c"))))?;
+            .args(["build", &proof(&root, module)])
+            .args(modules().map(|module| format!("LeanGz.{}:c", code(&root, module)))))?;
         let prefix =
             run(Command::new("lake")
                 .current_dir(&root)
@@ -88,8 +88,8 @@ impl Core {
         out: &Path,
     ) -> Result<PathBuf, Box<dyn Error>> {
         let generated = root
-            .join(".lake/build/ir/LeanGz/Core")
-            .join(module)
+            .join(".lake/build/ir/LeanGz")
+            .join(code(root, module).replace('.', "/"))
             .with_extension("c");
         let mut source = format!("#include \"{}\"\n", generated.display());
         let calls = if module == self.module {
@@ -160,6 +160,32 @@ impl Core {
         text.push_str("}\n");
         fs::write(out.join("calls.rs"), text)?;
         Ok(())
+    }
+}
+
+/// Whether a core is in a unit.
+fn has_unit(root: &Path, module: &str) -> bool {
+    root.join("lean/LeanGz")
+        .join(module)
+        .join("Impl.lean")
+        .exists()
+}
+
+/// The module with a core's code, after `LeanGz.`.
+fn code(root: &Path, module: &str) -> String {
+    if has_unit(root, module) {
+        format!("{module}.Impl")
+    } else {
+        format!("Core.{module}")
+    }
+}
+
+/// The module with a core's proof.
+fn proof(root: &Path, module: &str) -> String {
+    if has_unit(root, module) {
+        format!("LeanGz.{module}.Refinement")
+    } else {
+        format!("LeanGz.Refinement.{module}")
     }
 }
 

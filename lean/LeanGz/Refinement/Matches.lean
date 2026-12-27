@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: MIT
+import LeanGz.Codes.Refinement
 import LeanGz.Refinement.Bits
 
 /-!

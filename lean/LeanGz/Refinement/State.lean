@@ -1,5 +1,4 @@
 -- SPDX-License-Identifier: MIT
-import LeanGz.Refinement.Copy
 import LeanGz.Refinement.Matches
 import LeanGz.Theorems.Inflate
 
