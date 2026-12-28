@@ -9,7 +9,7 @@ status and order of work are in `planning/PLAN.md`, decisions in `docs/DECISIONS
 Lean-gz is a proved gzip and DEFLATE decoder for Odo, a virtual machine monitor for the
 seLe4n microkernel. Its cores (CRC-32, inflate and gzip) are specified and proved in Lean 4,
 compiled to C and linked into Rust. Every input byte is hostile.
-Lean 4.37.1, workspace version `0.11.0`.
+Lean 4.37.1, workspace version `0.12.0`.
 
 ## Commands
 
@@ -53,6 +53,8 @@ LZ4, file or stream I/O, and threads. Leave no stubs for them.
 - **A core stands alone.** It works on machine words and on memory the caller gives it,
   allocates nothing, is total on every input, and links with no other code or data. It reaches
   memory only through a few one-line loads and stores that each take a proof of their bounds.
+- **Only `Memory/Impl.lean` makes a memory.** A `Mem` compiles to an address, so a core that made one could say what
+  it likes of it. `LeanGzAudit/Compiled.lean` refuses that. It also refuses `implemented_by`, and `extern` elsewhere.
 - **Each C text is on the list in `scripts/check_memory.py`,** with the instructions that it must be on the
   target. A new or changed text goes on it in a pull request that says so.
 - **A core's loops go through the two shared loop functions,** which count rounds, and its loads and

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (28 December 2026, version 0.11.0):** steps 1 to 8 are merged, and row 9.1 is in review. Nothing runs in a product yet.
+**Status (28 December 2026, version 0.12.0):** steps 1 to 8 and row 9.1 are merged, and row 9.2 is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -19,7 +19,7 @@ merged. A row uses only rows above it.
 | `lean/LeanGzAudit/Kept.lean` | the lists of promises that are proved |
 | `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
 | `lean/LeanGzAudit/Layout.lean`, `Roles.lean` | fails the build if a file is outside the layout or imports what its role may not |
-| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the two shared loops, uses memory that it lent, or if anything but an `Impl` file has code |
+| `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the two shared loops, or uses memory that it lent, if a core makes a memory of its own, or if anything but an `Impl` file has code |
 | `lean/LeanGzAudit/Alone.lean` | makes a function of each trusted C text, for `scripts/check_memory.py` |
 | `lean/LeanGzAudit/Consistent.lean` | a proof that no list of promises contradicts itself |
 | `lean/LeanGzAudit/Specifications.lean`, `SpecCopies.lean` | the specification, compiled for the tests that run it |
@@ -247,7 +247,7 @@ has the same inputs and answers. A clean `lake build LeanGz` on four processors 
 
 ## Step 9. Less trusted C text
 
-`Memory/Impl.lean` has 22 definitions whose code is C text, and nothing proves that the text does what the
+`Memory/Impl.lean` had 22 definitions whose code is C text, and has 18 since row 9.2, and nothing proves that the text does what the
 definition says. The maintainer chose this step on 28 December 2026 (decision D29). No promise changes.
 
 | Row | Work | Done when |
@@ -256,7 +256,8 @@ definition says. The maintainer chose this step on 28 December 2026 (decision D2
 | 9.2 | The record in `Mem` is erased by Lean's compiler, not hidden by a C text. So the texts that only change the record go. Only `Memory/Impl.lean` may make a memory, and a gate holds that | the proofs are ported, and the real kernel takes no more instructions |
 | 9.3 | The addresses of the input and the output, and a reply's word, are plain words | 12 texts are left: five loads, four stores and three that do nothing when they run |
 
-An unproved trial of 9.2 and 9.3 took 408,565,285 instructions on the real kernel, and 408,565,927 before.
+Before row 9.2 the real kernel took 408,565,927 instructions, and with it 408,565,281. In calls of 65,536 bytes it took
+409,408,875 and takes 409,410,085, which is 1,210 more. An unproved trial of both rows took 408,565,285.
 
 ## What is trusted
 

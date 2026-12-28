@@ -36,6 +36,7 @@ so. Numbers are never reused.
 | D27 | The Lean files are laid out by unit: a directory for each thing that is specified, with `Spec`, `Impl`, `Refinement` and `Theorems`. A gate checks the imports, and another that only `Impl` has code | Maintainer, 26 December 2026 |
 | D28 | The specification does not run. Tests run a copy of it that is compiled for them | Maintainer, 26 December 2026, with the map of D27 |
 | D29 | CI holds each trusted C text to the instructions that it must be. Then the texts that Lean can do without go | Maintainer, 28 December 2026. The form of the gate is a default |
+| D30 | Lean's compiler drops the record from a memory, and only the memory's unit may make one | Maintainer, 28 December 2026. The form of `Mem` and of the gate is a default |
 
 ## D7: How bounds and work are stated
 
@@ -74,7 +75,7 @@ right after the work area saves at most 8% more, and would cost Odo guest RAM or
 
 A store returns the memory, so it adds itself to the record. A load returns only a word. Returning
 the memory too would allocate. So a load takes a proof that the newest entry of the record is that very
-load, and the entry is added just before by a function that compiles to nothing. A core that
+load, and the entry is added just before by a function that compiles to nothing (decision D30). A core that
 loads without recording does not type-check. The memory value also carries the proofs that every
 entry is inside its region and that every change was stored, so `in_bounds` and
 `changes_are_stores` hold for any core by construction.
@@ -283,3 +284,24 @@ load, and a store is one store and a move that gives the memory back.
 
 lean-sha256 has no trusted load or store, because its core works on a block of fixed size. No exported call here has
 an input of fixed size. To take the loads out, a loop and its index would have to move to Rust or C, where nothing is proved.
+
+## D30: How the record costs nothing
+
+The record of loads, stores and rounds was hidden by C texts that gave the memory back and ignored the rest. Nothing
+proved that hiding it was right. Now `Mem` holds an address, a statement that says which record it is, and the proof
+that there is one. Lean's compiler drops statements and proofs, so what is left is the address. Four texts are gone:
+`noteInput`, `noteOutput`, `noteWork` and `tick` are ordinary Lean.
+
+- **The promises are the same.** They speak of `Mem.record` and its fields, which are read out of the statement by
+  choice. So they are `noncomputable`, and a core that tried to run one would not compile.
+- **A forged memory would now compile to nothing.** `Mem.of m.place r` is the address of `m` with any record at all,
+  and it makes no allocation that the audit could see. So `LeanGzAudit/Compiled.lean` also reads the Lean code of each
+  core. It refuses whatever in the memory's unit gives back a memory, an address or a reply, but for eight definitions
+  that say in the model what they do when they run.
+- **If Lean stopped representing `Mem` by its address,** a core would allocate one, and the audit of the compiled form
+  would refuse it.
+- **Other code may not stand in for the proved code.** While we checked this, a planted function with `implemented_by`
+  passed every audit: Lean ran one function, and the proofs were about another. No core had one. The audit now refuses
+  it, and an `extern` outside the memory's unit.
+- **The stores and the texts that lend memory keep their C text.** A store changes memory, and Lean has no other way
+  to say that.

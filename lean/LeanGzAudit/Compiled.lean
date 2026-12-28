@@ -24,6 +24,7 @@ allowed, and anything this file does not recognise is refused:
 It starts from the exported functions, since nothing else is linked: the build links
 each core by itself and drops the rest.
 
+It fails if a core makes a memory of its own, or if other code runs in the place of the code that is proved.
 It also fails if anything outside an `Impl` file has code, whether or not a core reaches it. So what runs
 is where a reader looks for it, and a specification or a proof is never run by mistake.
 -/
@@ -84,10 +85,9 @@ def backs : List Name := [lending `backInput, lending `backOutput]
 
 /-- The trusted loads and stores, and those that do nothing when they run. -/
 def primitives : List Name :=
-  [``Core.Mem.noteInput, ``Core.Mem.noteOutput, ``Core.Mem.noteWork, ``Core.Mem.inputByte,
-   ``Core.Mem.inputWord, ``Core.Mem.outputByte, ``Core.Mem.outputWord, ``Core.Mem.workWord,
+  [``Core.Mem.inputByte, ``Core.Mem.inputWord, ``Core.Mem.outputByte, ``Core.Mem.outputWord, ``Core.Mem.workWord,
    ``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork,
-   ``Core.Mem.tick, ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after,
+   ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after,
    lend, lending `inputPart, lending `outputPart, lending `word] ++ backs
 
 /-- Whether a value is one of some arguments. -/
@@ -164,8 +164,8 @@ def plantedCell (x : UInt64) : List UInt64 := [x]
 def plantedShare {n c w : UInt64} (m : Core.Mem n c w) : Core.Mem n c w × Core.Mem n c w :=
   (m, m.tick)
 
-/-- Reads the memory other than by a load. -/
-def plantedPeek {n c w : UInt64} (m : Core.Mem n c w) : List Access := m.log
+/-- Makes a memory of its own, at a place of its own. -/
+def plantedMemory (n c w : UInt64) (r : Core.Record n c w) : Core.Mem n c w := .of ⟨#[], rfl⟩ r
 
 /-- Makes an output address of its own. -/
 def plantedOutput {n c w : UInt64} (m : Core.Mem n c w) (h : 1 ≤ c.toNat) : Core.Mem n c w :=
@@ -196,7 +196,7 @@ decreasing_by
 def plantedLent {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) : Core.Mem n c 2 :=
   let m := m.noteWork 0 (by decide)
   m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>
-    lent.setWork 0 (m.workWord 0 rfl) (by decide)
+    lent.setWork 0 (m.workWord 0 (Core.Mem.head_noteWork ..)) (by decide)
 
 /-- Lends a memory, and chooses before it is given back. -/
 def plantedChoice {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) (x : UInt64) : Core.Mem n c 2 :=
@@ -207,7 +207,7 @@ def plantedChoice {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) (x :
 run_cmd do
   let env ← getEnv
   let planted := [(``plantedCell, "builds an object"), (``plantedShare, "reference count"),
-    (``plantedPeek, "reads a field"),
+    (``plantedMemory, "unknown primitive"),
     (``plantedReply, "reads a field"), (``plantedOutput, "unknown primitive"), (``plantedCount, "unknown primitive"),
     (``plantedConstant, "is a constant"), (``plantedRecursion, "recurses"),
     (``plantedLent, "uses memory while it is lent"), (``plantedChoice, "does more than call")]
@@ -229,6 +229,117 @@ run_cmd do
     throwError m!"compiled-core audit failed:\n{"\n".intercalate wrong}"
   logInfo m!"compiled-core audit: {exported.length} exported calls reach {size} functions, \
     with no allocation, no reference count and no loop but the two shared ones"
+
+/-! ## Who makes a memory
+
+A `Mem` is an address when it runs, and Lean drops its record. So a core that made one out of the
+address of another, with other sizes or another record, would compile to nothing that the audit above could see. -/
+
+/-- What stands for memory, or for something in it. -/
+def models : List Name :=
+  [``Core.Mem, ``Core.Place, ``Core.Input, ``Core.Output, ``Core.Reply]
+
+/-- What a core may call in the memory's unit to get one of these. Each says in the model what it does
+when it runs. -/
+def givers : List Name :=
+  [``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork, ``Core.Mem.after,
+   ``Core.Mem.reply, ``Core.Reply.after, ``Core.Mem.lendInput]
+
+/-- The declarations of the memory's unit that give back one of these and that no core may use. A
+constructor is one of them, and so is a field. -/
+def makers (env : Environment) : CoreM NameSet := do
+  let mut found : NameSet := {}
+  for h : i in [0:env.header.moduleNames.size] do
+    unless (`LeanGz.Memory).isPrefixOf env.header.moduleNames[i] do continue
+    for f in env.header.moduleData[i]!.constNames do
+      if givers.contains f then continue
+      let some info := env.find? f | throwError "{f} is not in the environment"
+      let gives ← Meta.MetaM.run' <| Meta.forallTelescopeReducing info.type fun _ result =>
+        return models.any result.getAppFn.isConstOf
+      if gives then found := found.insert f
+  return found
+
+/-- The makers that a declaration uses. -/
+def makersIn (makers : NameSet) (info : ConstantInfo) : List Name :=
+  (info.getUsedConstantsAsSet.toList).filter makers.contains
+
+/-- Says that a memory is larger than it is. -/
+def plantedLarger {n c : UInt64} (m : Core.Mem n c 1) (r : Core.Record n c 2) : Core.Mem n c 2 :=
+  .of m.place r
+
+/-- The same without the definition that is there for it. -/
+def plantedByHand {n c : UInt64} (m : Core.Mem n c 1) (r : Core.Record n c 2) : Core.Mem n c 2 :=
+  ⟨m.place, (r = ·), r, rfl⟩
+
+run_cmd do
+  let env ← getEnv
+  let makers ← liftCoreM (makers env)
+  for needed in [``Core.Mem.of, ``Core.Mem.mk, ``Core.Place.mk, ``Core.Input.mk, ``Core.Output.mk,
+      ``Core.Reply.mk, ``Core.Mem.place, ``Core.Reply.mem] do
+    unless makers.contains needed do throwError "{needed} is not among what makes a memory"
+  for f in [``plantedLarger, ``plantedByHand] do
+    unless (env.find? f).any fun info => !(makersIn makers info).isEmpty do
+      throwError "the audit does not see that {f} makes a memory"
+  let mut wrong : Array String := #[]
+  let mut read : Nat := 0
+  for h : i in [0:env.header.moduleNames.size] do
+    let module := env.header.moduleNames[i]
+    unless roleOf? module == some .impl && !(`LeanGz.Memory).isPrefixOf module do continue
+    for info in env.header.moduleData[i]!.constants do
+      read := read + 1
+      for f in makersIn makers info do
+        wrong := wrong.push s!"{info.name} uses {f}, which only the memory's unit may"
+  if read == 0 then throwError "no core found: the audit read nothing"
+  unless wrong.isEmpty do
+    throwError m!"compiled-core audit failed:\n{"\n".intercalate wrong.toList}"
+  logInfo m!"compiled-core audit: none of {read} declarations of cores makes a memory of its own"
+
+/-! ## Code that stands in for the proved code
+
+`implemented_by` has Lean compile another function than the one that the proofs are about, with nothing to
+show that they agree. `extern` does the same with a text or a symbol. -/
+
+/-- Whether Lean made `f` with a type, to say which constructor a value has. It gives each a faster form. -/
+def isConstructorIndex (env : Environment) (f : Name) : Bool :=
+  match f with
+  | .str type "ctorIdx" => (env.find? type).any (·.isInductive)
+  | _ => false
+
+/-- Why something else runs in the place of a declaration, if it does. -/
+def replaced? (env : Environment) (module f : Name) : Option String :=
+  if let some other := Compiler.getImplementedBy? env f then
+    if isConstructorIndex env f && other == f ++ `_impl then none
+    else some s!"{f} runs {other} in its place"
+  else if (getExternAttrData? env f).isSome && module != `LeanGz.Memory.Impl then
+    some s!"{f} is `extern` outside the memory's unit"
+  else none
+
+/-- What runs in the place of the next one. -/
+def plantedOther (v : UInt64) : UInt64 := v + 1
+
+/-- Says one thing and runs another. -/
+@[implemented_by plantedOther] def plantedReplaced (v : UInt64) : UInt64 := v
+
+/-- Runs another function by its symbol. -/
+@[extern "lean_gz_inflate"] def plantedSymbol (v : UInt64) : UInt64 := v
+
+run_cmd do
+  let env ← getEnv
+  for f in [``plantedReplaced, ``plantedSymbol] do
+    if (replaced? env `LeanGz.Planted f).isNone then
+      throwError "the audit does not see that something else runs in the place of {f}"
+  let mut wrong : Array String := #[]
+  let mut read : Nat := 0
+  for h : i in [0:env.header.moduleNames.size] do
+    let module := env.header.moduleNames[i]
+    unless (`LeanGz).isPrefixOf module do continue
+    for f in env.header.moduleData[i]!.constNames do
+      read := read + 1
+      if let some reason := replaced? env module f then wrong := wrong.push reason
+  if read == 0 then throwError "no declaration found: the audit read nothing"
+  unless wrong.isEmpty do
+    throwError m!"compiled-core audit failed:\n{"\n".intercalate wrong.toList}"
+  logInfo m!"compiled-core audit: nothing runs in the place of {read} declarations but the memory's C texts"
 
 /-- Whether Lean makes this code by itself for a type, a tactic or a proof about a `match`, wherever
 that stands: a field, a choice between constructors, or an instance that the type derives. Nobody

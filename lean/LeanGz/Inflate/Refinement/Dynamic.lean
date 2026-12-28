@@ -48,7 +48,7 @@ theorem keepBits_ends (m : Mem n c size) (i buf count : UInt64) :
     (keepBits m i buf count).now.work 3107 = i ∧ (keepBits m i buf count).now.work 3108 = buf ∧
       (keepBits m i buf count).now.work 3109 = count ∧
       Step m (keepBits m i buf count) 0 (fun j => 3107 ≤ j ∧ j ≤ 3109) :=
-  ⟨rfl, rfl, rfl, ((Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)⟩
+  ⟨by word, by word, by word, ((Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)⟩
 
 /-- The words that `readThrees` changes. -/
 def ThreesUsed (j : Nat) : Prop := 2720 ≤ j ∧ j < 2752 ∨ j = 3104 ∨ 3107 ≤ j ∧ j ≤ 3109
@@ -89,7 +89,7 @@ theorem readThrees_ends (t : Input n) (wanted i buf count : UInt64) (m : Mem n c
         rw [Mem.now_tick, hst.same _ (by unfold ThreesUsed; omega)]; exact htail j h1 h2)
     rw [e1]
     have st2 := hst.tick.trans (s2.mono (s' := ThreesUsed) (fun _ h => h.elim))
-    have status2 : m2.now.work 3104 = going := (s2.same _ (fun h => h)).trans hs
+    have status2 : m2.now.work 3104 = going := (s2.same _ (fun h => h)).trans (by plain; exact hs)
     have hn := hw.number (k := 3) (by omega)
     rw [← e, takeThrees] at hspec
     simp only [bind, Except.bind, hn] at hspec
@@ -128,7 +128,7 @@ theorem readThrees_ends (t : Input n) (wanted i buf count : UInt64) (m : Mem n c
         · rw [ite_eq_right (by omega), ite_eq_right fun h => hsk (by
             have := idxOf_order ⟨s, hs19⟩ ⟨k.toNat, hk19⟩ (by simp only; omega)
             simpa only [UInt64.ofNat_toNat] using this), s2.same _ (fun h => h)]
-          exact hv s hs19
+          rw [Mem.now_tick]; exact hv s hs19
   · rintro i buf count k m1 _ ⟨sent, rest1, hl, hk, hst, hb, hs, hr, hspec, hv⟩
     simp only [UInt64.toNat_zero, Nat.add_zero] at hl
     obtain ⟨b1, b2, b3, s3⟩ := keepBits_ends m1 i buf count
@@ -497,8 +497,8 @@ theorem readLengths_ends (t : Input n) (total : UInt64) (m : Mem n c size) (ht :
   simp only [Mem.withWork_eq]
   refine loop_rule (LengthsGo t.bytes (codeOf lens) total.toNat rest m)
     (LengthsEnd t.bytes (codeOf lens) total.toNat rest m) ?_ ?_ _
-    ⟨[], rest, 0, rfl, Nat.zero_le _, ?_, rfl, rfl, hread.buffer,
-      ((Step.refl.note _ _).note _ _).note _ _, status, Nat.le_refl _, by simp⟩
+    ⟨[], rest, 0, rfl, Nat.zero_le _, ?_, rfl, rfl, by plain; exact hread.buffer,
+      ((Step.refl.note _ _).note _ _).note _ _, by plain; exact status, Nat.le_refl _, by simp⟩
   · rintro left i buf count k m1 h0 _ ⟨done, rest1, j, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10⟩
     have e := toNat_pred h0
     obtain ⟨i', buf', count', m2, e1, hw, s2⟩ := refill_ends t i buf count m1.tick g6
@@ -507,9 +507,10 @@ theorem readLengths_ends (t : Input n) (total : UInt64) (m : Mem n c size) (ht :
     rw [e1]
     have g := lengthsItem_ends (left := left - 1) (k := k) (m := m2) ht hl hc hlen hbuilt g4 hw
       { place := g1, most := g2, left := by omega
-        lengths := (Codes.lengthsIn_congr (fun i _ => s2.same _ (fun h => h))).trans g5
+        lengths := (Codes.lengthsIn_congr (fun i _ => s2.same _ (fun h => h))).trans
+          (by plain; exact g5)
         step := g7.tick.trans (s2.mono (fun _ h => h.elim))
-        status := (s2.same _ (fun h => h)).trans g8
+        status := (s2.same _ (fun h => h)).trans (by plain; exact g8)
         fewer := g9
         paid := by omega }
     generalize lengthsItem _ _ _ _ _ _ = r at g ⊢
@@ -580,7 +581,8 @@ theorem codesOf_ok {literals distances : List Nat} {codes : LeanGz.Codes}
 
 theorem unlessAnswered_eq (m : Mem n c size) (next : Mem n c size → Mem n c size) :
     unlessAnswered m next = if m.now.work 3104 = going then next (m.noteWork statusAt (by decide))
-      else m.noteWork statusAt (by decide) := rfl
+      else m.noteWork statusAt (by decide) := by
+  rw [unlessAnswered, Mem.withWork_eq]; rfl
 
 /-- The words that the header changes, before its end. -/
 def HeaderUsed (j : Nat) : Prop := j < 3040 ∨ j = 3104 ∨ 3107 ≤ j ∧ j ≤ 3109
@@ -663,8 +665,8 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   · rw [ite_eq_right (by rw [h2]; decide)]
     rw [h1] at hcodes
     exact ⟨hold.step (S2.note _ _), rest, fewer, .inr ⟨by
-      show m2.rounds + _ + _ ≤ _; omega, .truncated, by
-      show refusalOf (m2.now.work 3104) = _; rw [h2]; rfl, failed hcodes⟩⟩
+      rw [Mem.rounds_noteWork]; omega, .truncated, by
+      plain; rw [h2]; rfl, failed hcodes⟩⟩
   rw [ite_eq_left h2]
   rw [h1] at hcodes
   dsimp only at hcodes
@@ -675,7 +677,8 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   rw [Codes.buildLengths_next, e3]
   have S3 := ((S2.note statusAt (by decide)).trans (s3.mono (s' := HeaderUsed) fun j h => .inl (by omega)))
   have R3 := S3.rounds
-  dsimp only [Mem.now_noteWork] at hcase s3 ⊢
+  replace s3 := s3.after_note
+  simp only [Mem.now_noteWork] at hcase ⊢
   rcases hcase with ⟨rfl, hcomplete, hbuilt⟩ | ⟨rfl, hcomplete⟩
   rotate_left
   · rw [ite_eq_left rfl]
@@ -713,7 +716,7 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
     rw [ite_eq_right this]
     rw [g2] at hcodes
     exact ⟨hold.step (S4.note _ _), rest3, by omega, .inr ⟨by
-      show m4.rounds + _ + _ ≤ _; omega, why, g3, failed hcodes⟩⟩
+      rw [Mem.rounds_noteWork]; omega, why, by plain; exact g3, failed hcodes⟩⟩
   rw [ite_eq_left g4]
   rw [g1] at hcodes
   dsimp only at hcodes
@@ -723,7 +726,8 @@ theorem headerDynamic_ends (t : Input n) {old : Nat → UInt8} {first a b : Nat}
   rw [Codes.buildBlock_next, e5]
   have S5 := ((S4.note statusAt (by decide)).trans (s5.mono (s' := HeaderUsed) fun j h => .inl (by omega)))
   have R5 := S5.rounds
-  dsimp only [Mem.now_noteWork] at hcase s5 ⊢
+  replace s5 := s5.after_note
+  simp only [Mem.now_noteWork] at hcase ⊢
   rw [lengthsIn_add] at g3
   have l1 := Codes.lengthsIn_length m4.now.work 2720 ((buf &&& 31) + 257).toNat
   have l2 := Codes.lengthsIn_length m4.now.work (2720 + ((buf &&& 31) + 257).toNat)

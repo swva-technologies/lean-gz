@@ -331,7 +331,7 @@ theorem store_ends (first' count : UInt64) (value : UInt64 → UInt64) (m : Mem 
     · rw [Mem.work_setWork, ea]
       by_cases he : k'.toNat = k.toNat
       · rw [ite_eq_left (by omega), UInt64.toNat_inj.mp he]
-      · rw [ite_eq_right (by omega)]; exact hv k' (by omega)
+      · rw [ite_eq_right (by omega), Mem.now_tick]; exact hv k' (by omega)
   · rintro k _ _ _ m' _ ⟨hk, hs, hv⟩
     simp only [UInt64.toNat_zero, Nat.add_zero] at hk
     rw [hk] at hs hv
@@ -386,10 +386,10 @@ theorem started_ends {codes : LeanGz.Codes} {fixed i buf count o last : UInt64} 
     rw [e]
     exact (((Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _
       (by decide)
-  have w0 : (started 1 fixed m).now.work 3110 = 1 := rfl
-  have w1 : (started 1 fixed m).now.work 3111 = 0 := rfl
-  have w2 : (started 1 fixed m).now.work 3112 = 0 := rfl
-  have w4 : (started 1 fixed m).now.work 3114 = fixed := rfl
+  have w0 : (started 1 fixed m).now.work 3110 = 1 := by rw [e]; word
+  have w1 : (started 1 fixed m).now.work 3111 = 0 := by rw [e]; word
+  have w2 : (started 1 fixed m).now.work 3112 = 0 := by rw [e]; word
+  have w4 : (started 1 fixed m).now.work 3114 = fixed := by rw [e]; word
   clear e
   generalize started 1 fixed m = m' at s w0 w1 w2 w4 ⊢
   have same : ∀ j, j < 3110 ∨ j = 3113 ∨ j = 3115 → m'.now.work j = m.now.work j :=
@@ -427,7 +427,7 @@ theorem headerFixed_ends {i buf count o last : UInt64} {m : Mem n c size}
   simp only [Mem.withWork_eq]
   rw [show (fixedAt : UInt64).toNat = 3114 from rfl]
   have s0 : Step m (m.noteWork fixedAt (by decide)) 0 (fun _ => False) := Step.refl.note _ _
-  have n0 : (m.noteWork fixedAt (by decide)).now = m.now := rfl
+  have n0 : (m.noteWork fixedAt (by decide)).now = m.now := Mem.now_noteWork ..
   generalize m.noteWork fixedAt _ = m1 at s0 n0 ⊢
   have r0 := s0.rounds
   by_cases h1 : m.now.work 3114 = 1

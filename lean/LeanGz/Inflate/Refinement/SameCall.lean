@@ -22,10 +22,12 @@ open LeanGz.Core.Codes (size)
 
 variable {m : Mem n c size}
 
-theorem before_answer (m : Mem n c size) (status : UInt64) : (answer m status).before = m.before := rfl
+theorem before_answer (m : Mem n c size) (status : UInt64) : (answer m status).before = m.before :=
+  Mem.before_setWork ..
 
 theorem before_keep (m : Mem n c size) (i buf count o mode left distance : UInt64) :
-    (keep m i buf count o mode left distance).before = m.before := rfl
+    (keep m i buf count o mode left distance).before = m.before := by
+  simp only [keep, keepBits, Mem.before_setWork]
 
 theorem from_stop {known : Known} {left : UInt64} (m : Mem n c size) :
     (Round.stop m : Round n c size known (Mem n c size) left).From b (Began b) = (m.before = b) := rfl
@@ -42,12 +44,12 @@ macro "ends" : tactic => `(tactic| (
 theorem refillWord_from (hm : m.before = b) (t : Input n) (i buf count : UInt64) (h)
     {next : (i buf count : UInt64) → Mem n c size → α}
     (hq : ∀ i buf count m, m.before = b → Q (next i buf count m)) :
-    Q (refillWord t i buf count m h next) := hq _ _ _ _ hm
+    Q (refillWord t i buf count m h next) := hq _ _ _ _ (by unchanged)
 
 theorem refillEnd_from (hm : m.before = b) (i buf count : UInt64)
     {next : (i buf count : UInt64) → Mem n c size → α}
     (hq : ∀ i buf count m, m.before = b → Q (next i buf count m)) :
-    Q (refillEnd i buf count m next) := hq _ _ _ _ hm
+    Q (refillEnd i buf count m next) := hq _ _ _ _ (by unchanged)
 
 theorem refill_from (hm : m.before = b) (t : Input n) (i buf count : UInt64)
     {next : (i buf count : UInt64) → Mem n c size → α}
@@ -60,7 +62,7 @@ theorem refill_from (hm : m.before = b) (t : Input n) (i buf count : UInt64)
 
 theorem store_from (hm : m.before = b) (first count : UInt64) (value : UInt64 → UInt64) (h) :
     (store first count value m h).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
 
 theorem readMatch_from (hm : m.before = b) (enough : Bool) (symbol buf count : UInt64)
     {fail : UInt64 → Mem n c size → α} {next : (length distance buf count : UInt64) → Mem n c size → α}
@@ -72,18 +74,18 @@ theorem readMatch_from (hm : m.before = b) (enough : Bool) (symbol buf count : U
   · rw [Mem.withWork_eq]
     dsimp only
     split
-    · exact hf _ _ hm
-    · refine Codes.read_from (m := m.noteWork _ _) hm _ _ _ _ fun entry m hm => ?_
+    · exact hf _ _ (by unchanged)
+    · refine Codes.read_from (b := b) (m := m.noteWork _ _) (by unchanged) _ _ _ _ fun entry m hm => ?_
       split
-      · exact hf _ _ hm
+      · exact hf _ _ (by unchanged)
       · split
-        · exact hf _ _ hm
+        · exact hf _ _ (by unchanged)
         · split
           · rw [Mem.withWork_eq]
             split
-            · exact hf _ _ hm
-            · exact hq _ _ _ _ _ hm
-          · exact hf _ _ hm
+            · exact hf _ _ (by unchanged)
+            · exact hq _ _ _ _ _ (by unchanged)
+          · exact hf _ _ (by unchanged)
   · exact hf _ _ hm
 
 theorem item_from (hm : m.before = b) {left stop : UInt64} (enough : Bool) (out : Output c)
@@ -105,7 +107,7 @@ theorem item_from (hm : m.before = b) {left stop : UInt64} (enough : Bool) (out 
 theorem symbols_from (hm : m.before = b) (t : Input n) (out : Output c) (stop i buf count o : UInt64)
     (hc h) : (symbols t out stop i buf count o m hc h).before = b := by
   unfold symbols
-  refine loop_from (Q := Began b) hm _ ?_ (by intros; assumption)
+  refine loop_from (Q := Began b) hm _ ?_ (by unchanged)
   intro left i buf count o m _ h hm
   split
   · exact refillWord_from (Q := Round.From b (Began b)) hm _ _ _ _ _ fun _ _ _ _ hm =>
@@ -121,7 +123,7 @@ theorem goOnCompressed_from (hm : m.before = b) (t : Input n) (out : Output c) (
   simp only [Mem.withWork_eq]
   generalize hg : ((((((m.noteWork inputAt _).noteWork bufferAt _).noteWork countAt _).noteWork writtenAt _).noteWork
     leftAt _).noteWork distanceAt _) = m'
-  have hm' : m'.before = b := by rw [← hg]; exact hm
+  have hm' : m'.before = b := by rw [← hg]; unchanged
   ends
   all_goals first
     | exact symbols_from hm' ..
@@ -134,7 +136,7 @@ theorem goOnStored_from (hm : m.before = b) (t : Input n) (out : Output c) (stop
   unfold goOnStored
   simp only [Mem.withWork_eq]
   generalize hg : ((m.noteWork inputAt _).noteWork writtenAt _).noteWork leftAt _ = m'
-  have hm' : m'.before = b := by rw [← hg]; exact hm
+  have hm' : m'.before = b := by rw [← hg]; unchanged
   ends
   all_goals first
     | exact copyInput_from hm' ..
@@ -149,41 +151,41 @@ theorem headerStored_from (hm : m.before = b) (i buf count o : UInt64) :
 
 theorem started_from (hm : m.before = b) (good fixed : UInt64) : (started good fixed m).before = b := by
   unfold started
-  split <;> exact hm
+  split <;> unchanged
 
 theorem headerFixed_from (hm : m.before = b) : (headerFixed m).before = b := by
   unfold headerFixed
   rw [Mem.withWork_eq]
   split
-  · exact started_from (m := m.noteWork _ _) hm ..
-  · exact Codes.buildBlock_from (Q := Began b) (store_from (m := m.noteWork _ _) hm ..) _ _
+  · exact started_from (m := m.noteWork _ _) (by unchanged) ..
+  · exact Codes.buildBlock_from (Q := Began b) (store_from (m := m.noteWork _ _) (by unchanged) ..) _ _
       fun _ _ hm => started_from hm ..
 
 theorem readThrees_from (hm : m.before = b) (t : Input n) (wanted i buf count : UInt64) :
     (readThrees t wanted i buf count m).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ (by intros; assumption)
+  refine loop_from (Q := Began b) hm _ ?_ (by unchanged)
   intro left i buf count k m _ _ hm
   refine refill_from (Q := Round.From b (Began b)) hm _ _ _ _ fun i buf count m hm => ?_
-  split <;> exact hm
+  split <;> unchanged
 
 theorem lengthsItem_from (hm : m.before = b) {left total : UInt64} (i buf count k : UInt64) (ht) :
     (lengthsItem (left := left) (total := total) i buf count k m ht).From b (Began b) := by
   unfold lengthsItem
   split
-  · exact hm
+  · unchanged
   · refine Codes.read_from (Q := Round.From b (Began b)) hm _ _ _ _ fun entry m hm => ?_
     unfold putLength
     dsimp only
     repeat' split
     all_goals first
-      | exact hm
+      | (unchanged; done)
       | skip
     unfold putRepeat
     split
-    · exact hm
+    · unchanged
     · dsimp only
       split
-      · exact store_from (m := m.noteWork _ _) hm ..
+      · exact store_from (m := m.noteWork _ _) (by unchanged) ..
       · exact store_from hm ..
 
 theorem readLengths_from (hm : m.before = b) (t : Input n) (total : UInt64) (ht) :
@@ -191,8 +193,8 @@ theorem readLengths_from (hm : m.before = b) (t : Input n) (total : UInt64) (ht)
   unfold readLengths withBits
   simp only [Mem.withWork_eq]
   generalize hg : ((m.noteWork inputAt _).noteWork bufferAt _).noteWork countAt _ = m'
-  have hm' : m'.before = b := by rw [← hg]; exact hm
-  refine loop_from (Q := Began b) hm' _ ?_ (by intros; assumption)
+  have hm' : m'.before = b := by rw [← hg]; unchanged
+  refine loop_from (Q := Began b) hm' _ ?_ (by unchanged)
   intro left i buf count k m _ _ hm
   exact refill_from (Q := Round.From b (Began b)) hm _ _ _ _ fun i buf count m hm =>
     lengthsItem_from hm ..
@@ -203,40 +205,40 @@ theorem unlessAnswered_from (hm : m.before = b) {next : Mem n c size → Mem n c
   unfold unlessAnswered
   rw [Mem.withWork_eq]
   split
-  · exact hq _ hm
-  · exact hm
+  · exact hq _ (by unchanged)
+  · unchanged
 
 theorem headerDynamic_from (hm : m.before = b) (t : Input n) (i buf count : UInt64) :
     (headerDynamic t i buf count m).before = b := by
   unfold headerDynamic
   split
-  · exact hm
+  · unchanged
   · dsimp only
     split
-    · exact hm
+    · unchanged
     · refine unlessAnswered_from (readThrees_from (store_from hm ..) ..) fun m hm => ?_
       refine Codes.buildLengths_from (Q := Began b) hm fun good m hm => ?_
       split
-      · exact hm
+      · unchanged
       · refine unlessAnswered_from (readLengths_from hm ..) fun m hm => ?_
         exact Codes.buildBlock_from (Q := Began b) hm _ _ fun _ _ hm => started_from hm ..
 
 theorem header_from (hm : m.before = b) (t : Input n) : (header t m).before = b := by
   unfold header withBits
   simp only [Mem.withWork_eq]
-  refine refill_from (Q := Began b)
-    (m := (((m.noteWork _ _).noteWork _ _).noteWork _ _).noteWork _ _) hm _ _ _ _
+  refine refill_from (b := b) (Q := Began b)
+    (m := (((m.noteWork _ _).noteWork _ _).noteWork _ _).noteWork _ _) (by unchanged) _ _ _ _
     fun i buf count m hm => ?_
   split
-  · exact hm
+  · unchanged
   · split
-    · exact headerStored_from (m := m.setWork _ _ _) hm ..
+    · exact headerStored_from (m := m.setWork _ _ _) (by unchanged) ..
     · split
-      · exact headerFixed_from (m := keepBits (m.setWork _ _ _) _ _ _) hm
+      · exact headerFixed_from (m := keepBits (m.setWork _ _ _) _ _ _) (by unchanged)
       · split
-        · exact refill_from (Q := Began b) (m := m.setWork _ _ _) hm _ _ _ _ fun i buf count m hm =>
+        · exact refill_from (Q := Began b) (m := m.setWork _ _ _) (by unchanged) _ _ _ _ fun i buf count m hm =>
             headerDynamic_from hm ..
-        · exact hm
+        · unchanged
 
 theorem round_from (hm : m.before = b) {left stop : UInt64} (t : Input n) (out : Output c) (hc) :
     (round (rounds := left) (stop := stop) t out m hc).From b (Began b) := by
@@ -248,29 +250,29 @@ theorem round_from (hm : m.before = b) {left stop : UInt64} (t : Input n) (out :
   have hm' : m'.before = b := by
     rw [← hg]
     split
-    · exact hm
+    · unchanged
     · split
-      · exact goOnCompressed_from (m := m.noteWork _ _) hm ..
-      · exact goOnStored_from (m := m.noteWork _ _) hm ..
+      · exact goOnCompressed_from (m := m.noteWork _ _) (by unchanged) ..
+      · exact goOnStored_from (m := m.noteWork _ _) (by unchanged) ..
   split
-  · exact hm'
+  · unchanged
   · split
-    · exact hm'
-    · have := header_from (m := (m'.noteWork statusAt (by decide)).noteWork lastAt (by decide)) hm' t
-      split <;> exact this
+    · unchanged
+    · have := header_from (m := (m'.noteWork statusAt (by decide)).noteWork lastAt (by decide)) (b := b) (by unchanged) t
+      split <;> (back; exact this)
 
 theorem run_from (hm : m.before = b) (t : Input n) (out : Output c) (stop : UInt64) (hc) :
     (run t out stop m hc).before = b := by
   unfold run
   generalize hg : answer m going = m'
-  have hm' : m'.before = b := by rw [← hg]; exact hm
-  refine loop_from (Q := Began b) hm' _ ?_ (by intros; assumption)
+  have hm' : m'.before = b := by rw [← hg]; unchanged
+  refine loop_from (Q := Began b) hm' _ ?_ (by unchanged)
   intro left _ _ _ _ m _ _ hm
   exact round_from hm ..
 
 theorem keepTail_from (hm : m.before = b) (t : Input n) (last : UInt64) (hl) :
     (keepTail t last m hl).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
 
 attribute [local irreducible] store keepTail
 
@@ -292,8 +294,8 @@ theorem decode_before (first limit : UInt64) (t : Input n) (out : Output c) (m :
     · exact prepare_from rfl t
     · rfl
   split
-  · exact run_from (m := m'.noteWork _ _) hm' ..
-  · exact hm'
+  · exact run_from (m := m'.noteWork _ _) (by unchanged) ..
+  · unchanged
 
 theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m : Mem n c size) :
     (call n c first limit t out m).before = m.before := decode_before ..

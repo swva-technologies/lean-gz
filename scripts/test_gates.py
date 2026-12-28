@@ -207,8 +207,16 @@ CASES = [
      append(GZIP_CORE, "namespace LeanGz.Core\n" + EXPORT + "def planted (n c : UInt64) (t : Input n) (m : Mem n c 2) : Mem n c 2 :=\n"
             "  let m := m.noteWork 0 (by decide)\n"
             "  Mem.after t ⟨#[]⟩ (m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>\n"
-            "    lent.setWork 0 (m.workWord 0 rfl) (by decide))\nend LeanGz.Core\n"),
+            "    lent.setWork 0 (m.workWord 0 (Mem.head_noteWork ..)) (by decide))\nend LeanGz.Core\n"),
      COMPILED, "uses memory while it is lent"),
+    ("a core that says its memory is larger",
+     append(GZIP_CORE, "namespace LeanGz.Core\n" + DOC + "def planted {n c : UInt64} (m : Mem n c 1) (r : Record n c 2) : Mem n c 2 :=\n"
+            "  .of m.place r\nend LeanGz.Core\n"),
+     COMPILED, "planted uses LeanGz.Core.Mem.of, which only the memory's unit may"),
+    ("a core that runs other code than it proves",
+     append(GZIP_CORE, "namespace LeanGz.Core\n" + DOC + "def plantedOther (v : UInt64) : UInt64 := v + 1\n"
+            + DOC + "@[implemented_by plantedOther] def planted (v : UInt64) : UInt64 := v\nend LeanGz.Core\n"),
+     COMPILED, "planted runs LeanGz.Core.plantedOther in its place"),
     ("another mark at the start of a gzip member", replace(GZIP_CORE, "0x088b1f", "0x088b1e"),
      FACE_GZIP, "Gzip/Refinement.lean"),
     ("a checksum that is not compared", replace(GZIP_CORE, "if sent &&& 0xffffffff ≠ crc then", "if crc ≠ crc then"),

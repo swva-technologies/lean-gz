@@ -199,7 +199,7 @@ theorem refillWord_ends (t : Input n) (i buf count : UInt64) (m : Mem n c size) 
   have hn := t.sized
   have e : (i + ((63 - count) >>> 3)).toNat = i.toNat + ((63 - count) >>> 3).toNat :=
     toNat_add_of_le (z := n) (by omega)
-  exact ⟨_, _, _, _, fun _ => rfl, hb.fill (testBit_inputWord _ t i rfl) e ho.1 (by omega) ho.2.2.2
+  exact ⟨_, _, _, _, fun _ => rfl, hb.fill (testBit_inputWord _ t i (Mem.head_noteInput ..)) e ho.1 (by omega) ho.2.2.2
     (.inl ho.2.2.1), ho.2.2.1, Step.refl.input _ _ _⟩
 
 theorem refillEnd_ends (input : List UInt8) (hn : input.length = n.toNat) (i buf count : UInt64)

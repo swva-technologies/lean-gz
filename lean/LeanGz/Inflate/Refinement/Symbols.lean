@@ -181,11 +181,11 @@ theorem item_ends {left : UInt64} (enough : Bool) (output : Output c) (i buf cou
       have eo : (o + 1).toNat = o.toNat + 1 :=
         toNat_add_of_le (z := stop) (by simp only [UInt64.reduceToNat]; omega)
       refine ⟨out.push (entry >>> 4).toUInt8, rest1, ⟨?_, ?_, mid1.holds.byte _ _ _ _ written,
-        mid1.same, mid1.status, goal, by omega, ?_⟩, w1.toBuffer, ?_⟩
+        by rw [Mem.work_putByte]; exact mid1.same, by rw [Mem.work_putByte]; exact mid1.status, goal,
+        by omega, ?_⟩, w1.toBuffer, ?_⟩
       · rw [Array.size_push]; omega
       · rw [Array.size_push]; omega
-      · rw [Array.size_push]
-        show m1.rounds + _ + _ ≤ _
+      · rw [Array.size_push, Mem.rounds_putByte]
         omega
       · rw [Array.size_push]; omega
     · have hge : stop.toNat ≤ o.toNat := Nat.le_of_not_lt hlt

@@ -41,16 +41,16 @@ theorem byte (h : Holds old first m out) (o : Output c) (i v : UInt64) (hi)
   bytes p hp := by
     rw [Array.size_push] at hp
     rw [getD_push]
-    simp only [Mem.putByte, Mem.stored, e]
+    simp only [Mem.putByte, Mem.now_of, Record.stored, e]
     split
     · rw [ite_eq_left (by omega)]
     · rw [ite_eq_right (by omega)]; exact h.bytes p (by omega)
   beyond p hp := by
     rw [Array.size_push] at hp
-    simp only [Mem.putByte, Mem.stored, e]
+    simp only [Mem.putByte, Mem.now_of, Record.stored, e]
     rw [ite_eq_right (by omega)]; exact h.beyond p (by omega)
   backed := by
-    rw [Array.size_push]; exact h.backed.store _ _ (Nat.le_of_eq e) (by omega)
+    rw [Array.size_push, Mem.log_putByte]; exact h.backed.store _ _ (Nat.le_of_eq e) (by omega)
 
 theorem copy (h : Holds old first m out) {d k length : Nat} (h1 : 1 ≤ d) (h2 : d ≤ out.size)
     (r : Repeated m m' d k out.size (out.size + length)) :
@@ -114,18 +114,22 @@ theorem Kept.congr {work work' : Nat → UInt64} {i buf count o mode left distan
     (same _ (by decide) (by decide)).trans h.mode, (same _ (by decide) (by decide)).trans h.left,
     (same _ (by decide) (by decide)).trans h.distance⟩
 
+/-- Looks a word up among the last stores. -/
+macro "word" : tactic => `(tactic|
+  (simp only [keep, keepBits, answer, Mem.work_setWork, Mem.now_noteWork]; rfl))
+
 theorem keep_ends (m : Mem n c size) (i buf count o mode left distance : UInt64) :
     Kept (keep m i buf count o mode left distance).now.work i buf count o mode left distance ∧
       Step m (keep m i buf count o mode left distance) 0 (fun j => 3106 ≤ j ∧ j ≤ 3112) := by
   constructor
-  · constructor <;> rfl
+  · constructor <;> word
   · exact ((((((Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _
       (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _
       (by decide)
 
 theorem answer_ends (m : Mem n c size) (status : UInt64) :
     (answer m status).now.work 3104 = status ∧ Step m (answer m status) 0 (· = 3104) :=
-  ⟨rfl, Step.refl.set _ _ _ (by decide)⟩
+  ⟨by word, Step.refl.set _ _ _ (by decide)⟩
 
 /-- What is left of a block, by its kind. `d` is what the specification makes of the whole block. -/
 def Part (input : List UInt8) (capacity : Nat) (work : Nat → UInt64)

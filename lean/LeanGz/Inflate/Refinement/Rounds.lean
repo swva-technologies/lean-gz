@@ -75,7 +75,7 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
   generalize (buf1 >>> 1) &&& 3 = type at hwhole e2 ⊢
   have s' : Step m (m2.setWork lastAt last (by decide)) 0 (· = 3113) :=
     (s.mono (fun _ h => h.elim)).set _ _ _ rfl
-  have hlast : (m2.setWork lastAt last (by decide)).now.work 3113 = last := rfl
+  have hlast : (m2.setWork lastAt last (by decide)).now.work 3113 = last := by word
   generalize m2.setWork lastAt last _ = m3 at s' hlast ⊢
   have same : ∀ j, j ≠ 3113 → m3.now.work j = m.now.work j := s'.same
   have r := s'.rounds
@@ -105,9 +105,9 @@ theorem header_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {i buf count o : UInt6
     have k : Step m3 (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)) 0 (fun j => 3107 ≤ j ∧ j ≤ 3109) :=
       ((Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)).set _ _ _ (by decide)
     have kr := k.rounds
-    have k1 : (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)).now.work 3107 = i1 := rfl
-    have k2 : (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)).now.work 3108 = buf1 >>> 3 := rfl
-    have k3 : (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)).now.work 3109 = count1 - 3 := rfl
+    have k1 : (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)).now.work 3107 = i1 := by word
+    have k2 : (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)).now.work 3108 = buf1 >>> 3 := by word
+    have k3 : (keepBits m3 i1 (buf1 >>> 3) (count1 - 3)).now.work 3109 = count1 - 3 := by word
     generalize keepBits m3 i1 (buf1 >>> 3) (count1 - 3) = m4 at k kr k1 k2 k3 ⊢
     exact headerFixed_ends (hold.step k) written room
       ⟨k1, k2, k3, (k.same _ (by omega)).trans ho⟩ w1.toBuffer
@@ -176,11 +176,13 @@ theorem finished_ends {input : List UInt8} {i buf count o : UInt64} {m : Mem n c
       ((finished m).now.work 3105).toNat = input.length - rest.length / 8 := by
   have e : finished m = ((((m.noteWork inputAt (by decide)).noteWork bufferAt (by decide)).noteWork
     countAt (by decide)).setWork usedAt (m.now.work 3107 - (m.now.work 3109 >>> 3)) (by decide)).setWork
-      statusAt 0 (by decide) := rfl
-  refine ⟨?_, rfl, ?_⟩
+      statusAt 0 (by decide) := by
+    simp only [finished, withBits, Mem.withWork_eq, Mem.now_noteWork]; rfl
+  refine ⟨?_, by rw [e]; word, ?_⟩
   · rw [e]
     exact (((((Step.refl.note _ _).note _ _).note _ _).set _ _ _ (by decide)).set _ _ _ (by decide))
-  · show (m.now.work 3107 - (m.now.work 3109 >>> 3)).toNat = _
+  · rw [show (finished m).now.work 3105 = m.now.work 3107 - (m.now.work 3109 >>> 3) by rw [e]; word]
+    show (m.now.work 3107 - (m.now.work 3109 >>> 3)).toNat = _
     have e3 : (count >>> 3).toNat = count.toNat / 8 := by
       rw [UInt64.toNat_shiftRight]; exact Nat.shiftRight_eq_div_pow _ 3
     have := hb.length
@@ -212,14 +214,14 @@ theorem nextBlock_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {left : UInt64} (h0
   simp only [Mem.withWork_eq]
   rw [show (statusAt : UInt64).toNat = 3104 from rfl, show (lastAt : UInt64).toNat = 3113 from rfl]
   have s1 : Step m (m.noteWork statusAt (by decide)) 0 (fun _ => False) := Step.refl.note _ _
-  have n1 : (m.noteWork statusAt (by decide)).now = m.now := rfl
+  have n1 : (m.noteWork statusAt (by decide)).now = m.now := by plain
   generalize m.noteWork statusAt _ = m1 at s1 n1 ⊢
   have r1 := s1.rounds
   rcases h with ⟨status, paid, hleast, hd, i, buf, count, kept, hb⟩ | ⟨status, full, more, hat⟩ |
     ⟨why, status, hd⟩
   · rw [ite_eq_right (fun h => h status)]
     have s2 : Step m1 (m1.noteWork lastAt (by decide)) 0 (fun _ => False) := Step.refl.note _ _
-    have n2 : (m1.noteWork lastAt (by decide)).now = m.now := n1
+    have n2 : (m1.noteWork lastAt (by decide)).now = m.now := (Mem.now_noteWork ..).trans n1
     generalize m1.noteWork lastAt _ = m2 at s2 n2 ⊢
     have r2 := s2.rounds
     have hold2 := (hold.step s1).step s2
@@ -240,7 +242,7 @@ theorem nextBlock_ends (t : Input n) (hs : n.toNat < 2 ^ 63) {left : UInt64} (h0
       generalize header t m2 = m3 at opened h2 ⊢
       obtain ⟨hold3, rest3, f3, h⟩ := opened
       have s3 : Step m3 (m3.noteWork statusAt (by decide)) 0 (fun _ => False) := Step.refl.note _ _
-      have n3 : (m3.noteWork statusAt (by decide)).now = m3.now := rfl
+      have n3 : (m3.noteWork statusAt (by decide)).now = m3.now := by plain
       generalize m3.noteWork statusAt _ = m4 at s3 n3 ⊢
       have r3 := s3.rounds
       rcases h with ⟨status3, lasting3, last3, paid3, ⟨d3, at3, w3⟩, mode3⟩ | ⟨paid3, why, status3, w3⟩
@@ -290,8 +292,8 @@ theorem run_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63) 
     unfold round
     simp only [Mem.withWork_eq]
     have s1 : Step m (m.tick.noteWork modeAt (by decide)) 1 (fun _ => False) := Step.refl.tick.note _ _
-    have n1 : (m.tick.noteWork modeAt (by decide)).now = m.now := rfl
-    rw [show m.tick.now.work (modeAt : UInt64).toNat = m.now.work 3110 from rfl]
+    have n1 : (m.tick.noteWork modeAt (by decide)).now = m.now := by plain
+    rw [show m.tick.now.work (modeAt : UInt64).toNat = m.now.work 3110 by plain; rfl]
     generalize m.tick.noteWork modeAt _ = m1 at s1 n1 ⊢
     have r1 := s1.rounds
     have hold1 := hold.step s1
@@ -413,7 +415,7 @@ theorem keepTail_ends (t : Input n) (last : UInt64) (m : Mem n c size) (hl)
   · rintro i tail _ _ m' _ ⟨hi, hs, _, ht⟩
     simp only [UInt64.toNat_zero, Nat.add_zero, Nat.sub_zero] at hi hs
     refine ⟨hs.set _ _ _ rfl, fun j h1 h2 => ?_⟩
-    rw [show ((m'.setWork tailAt tail (by decide)).now.work 3115) = tail from rfl,
+    rw [show ((m'.setWork tailAt tail (by decide)).now.work 3115) = tail by word,
       ht j h1 (by omega), hi, hn]
 
 /-- **The work area is ready.** -/
@@ -441,8 +443,8 @@ theorem prepare_ends (t : Input n) (m : Mem n c size) :
   generalize keep m3 0 0 0 0 0 0 0 = m4 at k4 s4 ⊢
   have s5 : Step m4 ((m4.setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)) 0
       (fun j => 3113 ≤ j ∧ j ≤ 3114) := (Step.refl.set _ _ _ (by decide)).set _ _ _ (by decide)
-  have w3 : ((m4.setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)).now.work 3113 = 0 := rfl
-  have w4 : ((m4.setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)).now.work 3114 = 0 := rfl
+  have w3 : ((m4.setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)).now.work 3113 = 0 := by word
+  have w4 : ((m4.setWork lastAt 0 (by decide)).setWork fixedAt 0 (by decide)).now.work 3114 = 0 := by word
   generalize (m4.setWork lastAt 0 _).setWork fixedAt 0 _ = m5 at s5 w3 w4 ⊢
   have all := (((s1.mono (s' := fun _ => True) fun _ _ => trivial).trans
     (s2.mono fun _ _ => trivial)).trans (s3.mono fun _ _ => trivial)).trans

@@ -95,7 +95,7 @@ theorem readLong_ends {lengths : List Nat} (bits : UInt64) (m : Mem n c w)
       · omega
     · simp only [hlt, ↓reduceIte]
       have hge := fun h => hlt (below.mpr h)
-      refine ⟨by omega, by omega, by omega, fun s hs => ?_, ?_, hnow⟩
+      refine ⟨by omega, by omega, by omega, fun s hs => ?_, ?_, by plain; exact hnow⟩
       · have h1 := hpast s hs
         have : lengths.getD s 0 ≠ i.toNat := fun e' => hge (by
           have h2 := hs.2; have h3 := valueOf_lt hs.1
@@ -151,7 +151,7 @@ theorem read_ends {α : Type} {lengths : List Nat} (mask bits : UInt64) (m : Mem
         omega
       · exact t1 s ((placeIn_lt_iff hs.1 _).mpr (by omega)) ((hsame s hle).mpr hs)
     obtain ⟨r1, k, hk, r2⟩ := readLong_ends bits
-      (m.noteWork (main + (bits &&& mask)) (by rw [ha]; omega)) h hl hu hlen hb short
+      (m.noteWork (main + (bits &&& mask)) (by rw [ha]; omega)) h hl hu hlen (by plain; exact hb) short
     exact ⟨_, _, k, rfl, r1, hk, (((Step.refl.note _ _).trans r2).cast (Nat.zero_add _)).note _ _⟩
   · rw [ite_eq_left h0]
     refine ⟨_, _, 0, rfl, ?_, Nat.zero_le _, Step.refl.note _ _⟩
@@ -247,6 +247,7 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
       obtain ⟨v1, b1, k1, hk1, st1⟩ := build_ends lengthsAt count
         (m.noteWork (lengthsAt + 256) (by decide)) literals (by
           show 2720 + count.toNat ≤ 3120; omega) (.inr (by decide)) h1 (by decide)
+      simp only [Mem.now_noteWork] at v1 b1
       rw [r2048] at v1 b1
       generalize build lengthsAt count (m.noteWork (lengthsAt + 256) _) literals _ = m1 at v1 b1 st1 ⊢
       have s1 : Step m m1 k1 (· < 2720) :=
@@ -266,6 +267,7 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
           (m1.noteWork 2048 (by decide)) distances (by
             rw [hfirst]; show 2720 + count.toNat + count'.toNat ≤ 3120; omega)
           (.inr (by rw [hfirst]; show 2640 + 48 + 32 ≤ _; omega)) h2 (by decide)
+        simp only [Mem.now_noteWork] at v2 b2
         rw [r2640] at v2 b2
         generalize build (lengthsAt + count) count' (m1.noteWork 2048 _) distances _ = m2
           at v2 b2 st2 ⊢
@@ -285,10 +287,12 @@ theorem buildBlock_ends {α : Type} (count count' : UInt64) (m : Mem n c size)
           exact ⟨_, _, _, rfl, .inr ⟨rfl, refuse fun h => judged_ne.mpr h.2.2 h6⟩, hk,
             s2.note _ _⟩
         · rw [ite_eq_right h6]
-          refine ⟨_, _, _, rfl, .inl ⟨rfl, ite_eq_left ⟨h4', hc, judged_ne.mp h6⟩, ?_, b2 h6⟩, hk,
+          refine ⟨_, _, _, rfl, .inl ⟨rfl, ite_eq_left ⟨h4', hc, judged_ne.mp h6⟩, ?_, by plain; exact b2 h6⟩, hk,
             s2.note _ _⟩
+          plain
           refine b1.congr (slots := 288) (by rw [lengthsIn_length]; exact h1)
-            (fun j _ hj => st2.same j ?_) (fun j _ hj => st2.same j ?_) <;>
+            (fun j _ hj => (st2.same j ?_).trans (by plain))
+            (fun j _ hj => (st2.same j ?_).trans (by plain)) <;>
           · simp only [UInt64.reduceToNat]; omega
       · rw [ite_eq_right h5]
         exact ⟨_, _, _, rfl, .inr ⟨rfl, refuse fun h => h5 (judged_one.mpr h.2.1)⟩, by omega,
@@ -318,7 +322,7 @@ theorem buildLengths_ends {α : Type} (m : Mem n c size) (next : UInt64 → Mem 
   rw [show (2640 : UInt64).toNat = 2640 from rfl, v1]
   by_cases h : judged len = 1
   · rw [ite_eq_left h]
-    exact ⟨_, _, k1, rfl, .inl ⟨rfl, judged_one.mp h, b1 (by rw [h]; decide)⟩, hk1,
+    exact ⟨_, _, k1, rfl, .inl ⟨rfl, judged_one.mp h, by plain; exact b1 (by rw [h]; decide)⟩, hk1,
       s1.note 2640 (by decide)⟩
   · rw [ite_eq_right h]
     exact ⟨_, _, k1, rfl, .inr ⟨rfl, fun hc => h (judged_one.mpr hc)⟩, hk1,

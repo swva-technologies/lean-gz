@@ -6,7 +6,8 @@ import LeanGz.Bits.Spec
 
 A core reads the compressed bytes (`Input`), and changes the output region and the work area.
 Lean would allocate to give back two changed memories, so one value, `Mem`, stands for both.
-In the compiled code a `Mem` is the work area's address and nothing else. The output's address
+In the compiled code a `Mem` is the work area's address and nothing else: its record is held in a
+statement and a proof, which Lean's compiler drops. The output's address
 goes beside it as an `Output`, which only the loads and stores of that region use.
 
 The `extern` definitions here are trusted: nothing proves that the C text does what the Lean
@@ -17,6 +18,9 @@ definition beside it says. These facts make them right.
   A load gives back a word and no memory, so it takes a proof that the last thing on the list
   is that load. A `Mem` also carries the proof that everything on its list is inside, and
   that what changed was stored to. So these promises hold for any core by construction.
+* **Only this file makes a memory.** A `Mem` made from the address of another, with a record of its
+  own choice, would compile to nothing. The audit of the cores refuses one that uses `Mem.of`, a
+  constructor, or anything else here that gives back a memory, but for those that it lists.
 * **One owner.** A store in place is right only if nothing else still uses the old contents.
   Lean's compiler shares a value by changing its reference count. The audit of the compiled
   form refuses that, and a core that did it would not link.
@@ -44,24 +48,28 @@ namespace Mem
 
 variable {n c w : UInt64}
 
+/-- The memory at `place` with the record `r`. When it runs, it is the address. Only the definitions of
+this file may use it: a core that did could say what it likes of the memory. -/
+@[macro_inline] def of (place : Place) (r : Record n c w) : Mem n c w := ⟨place, (r = ·), r, rfl⟩
+
+@[simp] theorem record_of (place : Place) (r : Record n c w) : (of place r).record = r :=
+  (congrFun (Classical.choose_spec (of place r).one) r).mpr rfl
+
 /-- Says that `length` bytes of the input from `i` are about to be loaded. Nothing happens
 when it runs. -/
-@[extern c inline "#4"]
-def noteInput (m : Mem n c w) (i length : UInt64) (h : i.toNat + length.toNat ≤ n.toNat) :
+@[inline] def noteInput (m : Mem n c w) (i length : UInt64) (h : i.toNat + length.toNat ≤ n.toNat) :
     Mem n c w :=
-  m.noted ⟨.input, false, i.toNat, length.toNat⟩ h
+  of m.place (m.record.noted ⟨.input, false, i.toNat, length.toNat⟩ h)
 
 /-- Says that word `i` of the work area is about to be loaded. Nothing happens when it runs. -/
-@[extern c inline "#4"]
-def noteWork (m : Mem n c w) (i : UInt64) (h : i.toNat < w.toNat) : Mem n c w :=
-  m.noted ⟨.work, false, 8 * i.toNat, 8⟩ (by simp only [Access.Inside]; omega)
+@[inline] def noteWork (m : Mem n c w) (i : UInt64) (h : i.toNat < w.toNat) : Mem n c w :=
+  of m.place (m.record.noted ⟨.work, false, 8 * i.toNat, 8⟩ (by simp only [Access.Inside]; omega))
 
 /-- Says that `length` bytes of the output from `i` are about to be loaded. That they are bytes
 these calls wrote is for the core's proof to show. Nothing happens when it runs. -/
-@[extern c inline "#4"]
-def noteOutput (m : Mem n c w) (i length : UInt64) (h : i.toNat + length.toNat ≤ c.toNat) :
+@[inline] def noteOutput (m : Mem n c w) (i length : UInt64) (h : i.toNat + length.toNat ≤ c.toNat) :
     Mem n c w :=
-  m.noted ⟨.output, false, i.toNat, length.toNat⟩ h
+  of m.place (m.record.noted ⟨.output, false, i.toNat, length.toNat⟩ h)
 
 /-- Loads byte `i` of the input. -/
 @[extern c inline "((uint64_t)((uint8_t const *)#5)[#6])"]
@@ -97,43 +105,28 @@ def workWord (m : @& Mem n c w) (i : UInt64)
 @[extern c inline "(((uint8_t *)#5)[#6] = (uint8_t)#7, #4)"]
 def putByte (m : Mem n c w) (_o : @& Output c) (i v : UInt64) (h : i.toNat + 1 ≤ c.toNat) :
     Mem n c w :=
-  m.stored i 1 (fun _ => v.toUInt8) h
+  of m.place (m.record.stored i 1 (fun _ => v.toUInt8) h)
 
 /-- Stores the four lowest bytes of `v` in the output from `i`, the lowest one first. -/
 @[extern c inline "({ uint32_t v = (uint32_t)#7; __builtin_memcpy((uint8_t *)#5 + #6, &v, 4); #4; })"]
 def putHalf (m : Mem n c w) (_o : @& Output c) (i v : UInt64) (h : i.toNat + 4 ≤ c.toNat) :
     Mem n c w :=
-  m.stored i 4 (fun k => UInt8.ofNat (v.toNat / 256 ^ k)) h
+  of m.place (m.record.stored i 4 (fun k => UInt8.ofNat (v.toNat / 256 ^ k)) h)
 
 /-- Stores the eight bytes of `v` in the output from `i`, the lowest one first. -/
 @[extern c inline "({ uint64_t v = #7; __builtin_memcpy((uint8_t *)#5 + #6, &v, 8); #4; })"]
 def putWord (m : Mem n c w) (_o : @& Output c) (i v : UInt64) (h : i.toNat + 8 ≤ c.toNat) :
     Mem n c w :=
-  m.stored i 8 (fun k => UInt8.ofNat (v.toNat / 256 ^ k)) h
+  of m.place (m.record.stored i 8 (fun k => UInt8.ofNat (v.toNat / 256 ^ k)) h)
 
 /-- Stores `v` at word `i` of the work area. -/
 @[extern c inline "(((uint64_t *)#4)[#5] = #6, #4)"]
-def setWork (m : Mem n c w) (i v : UInt64) (h : i.toNat < w.toNat) : Mem n c w where
-  before := m.before
-  now := { m.now with work := fun j => if j = i.toNat then v else m.now.work j }
-  log := ⟨.work, true, 8 * i.toNat, 8⟩ :: m.log
-  rounds := m.rounds
-  inside := by
-    intro b hb
-    cases hb with
-    | head => simp only [Access.Inside]; omega
-    | tail _ hb => exact m.inside b hb
-  honest := by
-    refine ⟨fun p hp => (m.honest.1 p hp).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩,
-      fun j hj => ?_⟩
-    by_cases e : j = i.toNat
-    · exact ⟨_, .head _, rfl, rfl, 8 * i.toNat, ⟨Nat.le_refl _, by simp only; omega⟩, by omega⟩
-    · simp only [ite_eq_right e] at hj
-      exact (m.honest.2 j hj).imp fun _ ⟨ha, hb⟩ => ⟨.tail _ ha, hb⟩
+def setWork (m : Mem n c w) (i v : UInt64) (h : i.toNat < w.toNat) : Mem n c w :=
+  of m.place (m.record.worked i v h)
 
 /-- Counts one round. Nothing happens when it runs. -/
-@[extern c inline "#4"]
-def tick (m : Mem n c w) : Mem n c w := { m with rounds := m.rounds + 1 }
+@[inline] def tick (m : Mem n c w) : Mem n c w :=
+  of m.place { m.record with rounds := m.record.rounds + 1 }
 
 /-- Ends the use of the input and the output's address, for an exported call. Lean would
 otherwise give back references to them, and they are bare addresses with no count of
@@ -145,35 +138,47 @@ def after (_t : Input n) (_o : Output c) (m : Mem n c w) : Mem n c w := m
 @[extern c inline "((lean_object *)(uintptr_t)#5)"]
 def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
 
+theorem head_noteInput (m : Mem n c w) (i length : UInt64) (h) :
+    (m.noteInput i length h).log.head? = some ⟨.input, false, i.toNat, length.toNat⟩ := by
+  simp [noteInput, log, Record.noted]
+
+theorem head_noteOutput (m : Mem n c w) (i length : UInt64) (h) :
+    (m.noteOutput i length h).log.head? = some ⟨.output, false, i.toNat, length.toNat⟩ := by
+  simp [noteOutput, log, Record.noted]
+
+theorem head_noteWork (m : Mem n c w) (i : UInt64) (h) :
+    (m.noteWork i h).log.head? = some ⟨.work, false, 8 * i.toNat, 8⟩ := by
+  simp [noteWork, log, Record.noted]
+
 /-- Loads byte `i` of the input and goes on with it. -/
 @[inline] def withByte {α : Type} (m : Mem n c w) (t : @& Input n) (i : UInt64)
     (h : i.toNat + 1 ≤ n.toNat) (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteInput i 1 h
-  next (m.inputByte t i rfl) m
+  next (m.inputByte t i (head_noteInput ..)) m
 
 /-- Loads the eight bytes of the input from `i` and goes on with them. -/
 @[inline] def withWord {α : Type} (m : Mem n c w) (t : @& Input n) (i : UInt64)
     (h : i.toNat + 8 ≤ n.toNat) (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteInput i 8 h
-  next (m.inputWord t i rfl) m
+  next (m.inputWord t i (head_noteInput ..)) m
 
 /-- Loads byte `i` of the output and goes on with it. -/
 @[inline] def withOutputByte {α : Type} (m : Mem n c w) (o : @& Output c) (i : UInt64)
     (h : i.toNat + 1 ≤ c.toNat) (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteOutput i 1 h
-  next (m.outputByte o i rfl) m
+  next (m.outputByte o i (head_noteOutput ..)) m
 
 /-- Loads the eight bytes of the output from `i` and goes on with them. -/
 @[inline] def withOutputWord {α : Type} (m : Mem n c w) (o : @& Output c) (i : UInt64)
     (h : i.toNat + 8 ≤ c.toNat) (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteOutput i 8 h
-  next (m.outputWord o i rfl) m
+  next (m.outputWord o i (head_noteOutput ..)) m
 
 /-- Loads word `i` of the work area and goes on with it. -/
 @[inline] def withWork {α : Type} (m : Mem n c w) (i : UInt64) (h : i.toNat < w.toNat)
     (next : UInt64 → Mem n c w → α) : α :=
   let m := m.noteWork i h
-  next (m.workWord i rfl) m
+  next (m.workWord i (head_noteWork ..)) m
 
 /-! ### Lending
 
@@ -184,13 +189,8 @@ become the lender's, with each access where it falls in the lender's memory. -/
 /-- The memory that another core gets: the output region up to some byte, and the work area from word
 `base`. -/
 @[extern c inline "((lean_object *)((uint64_t *)#4 + #5))"]
-private def lend (m : @& Mem n c w) (base : UInt64) (n' c' w' : UInt64) : Mem n' c' w' where
-  before := ⟨m.now.output, fun j => m.now.work (base.toNat + j)⟩
-  now := ⟨m.now.output, fun j => m.now.work (base.toNat + j)⟩
-  log := []
-  rounds := 0
-  inside := fun _ h => by cases h
-  honest := ⟨fun _ h => absurd rfl h, fun _ h => absurd rfl h⟩
+private def lend (m : @& Mem n c w) (base : UInt64) (n' c' w' : UInt64) : Mem n' c' w' :=
+  of m.place (m.record.lent base.toNat n' c' w')
 
 /-- The input of another core: `size` bytes of this one from `start`. -/
 @[extern c inline "((lean_object *)((uint8_t const *)#2 + #3))"]
@@ -216,14 +216,14 @@ private def word (r : @& Reply n c w) : UInt64 := r.value
 private def backInput {n' c' w' : UInt64} (m : Mem n c w) (start base : UInt64) (_t : Input n')
     (r : Reply n' c' w') (hn : start.toNat + n'.toNat ≤ n.toNat) (hc : c'.toNat ≤ c.toNat)
     (hw : base.toNat + w'.toNat ≤ w.toNat) : Mem n c w :=
-  m.returned .input start.toNat base.toNat r.mem (.inl ⟨rfl, hn⟩) hc hw
+  of m.place (m.record.returned .input start.toNat base.toNat r.mem.record (.inl ⟨rfl, hn⟩) hc hw)
 
 /-- Ends the lending to a core whose input was part of the output. -/
 @[extern c inline "#6"]
 private def backOutput {n' w' : UInt64} (m : Mem n c w) (start base : UInt64) (_t : Input n')
     (r : Reply n' 0 w') (hn : start.toNat + n'.toNat ≤ c.toNat)
     (hw : base.toNat + w'.toNat ≤ w.toNat) : Mem n c w :=
-  m.returned .output start.toNat base.toNat r.mem (.inr ⟨rfl, hn⟩) (Nat.zero_le _) hw
+  of m.place (m.record.returned .output start.toNat base.toNat r.mem.record (.inr ⟨rfl, hn⟩) (Nat.zero_le _) hw)
 
 /-- Calls another core. It gets `size` bytes of the input from `start`, the first `c'` bytes of the output
 region, and `w'` words of the work area from `base`. -/
