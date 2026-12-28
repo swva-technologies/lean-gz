@@ -31,13 +31,13 @@ unaligned words too.
 
 | Input | Bytes in | Bytes out | Lean | Rust, unaligned | Lean / Rust | Rust, as the target asks |
 |---|---:|---:|---:|---:|---:|---:|
-| **an arm64 kernel, `Image.gz`** | 10,674,016 | 29,900,808 | 408,565,281 | 501,620,493 | 0.81 | 793,850,134 |
-| the same, 65,536 bytes a call | 10,674,016 | 29,900,808 | 409,410,085 | 502,465,774 | 0.81 | 794,706,831 |
-| a small member | 45 | 200 | 23,269 | 27,701 | 0.84 | 29,020 |
+| **an arm64 kernel, `Image.gz`** | 10,674,016 | 29,900,808 | 408,565,285 | 501,620,493 | 0.81 | 793,850,134 |
+| the same, 65,536 bytes a call | 10,674,016 | 29,900,808 | 409,408,145 | 502,465,774 | 0.81 | 794,706,831 |
+| a small member | 45 | 200 | 23,273 | 27,701 | 0.84 | 29,020 |
 
 - **This is the main case, at 0.81 times the Rust version.** The budget (decision D16) is 1.25, and CI refuses
   more. That is 13.7 instructions for each byte that comes out.
-- **The checksum's share is 9.4%:** 38,311,476 instructions. That is this row less the one for the kernel's
+- **The checksum's share is 9.4%:** 38,311,480 instructions. That is this row less the one for the kernel's
   DEFLATE stream below, so it includes the header and the trailer. With the tables of step 6 the share was
   25.4%. Decision D25 compares the ways to compute it.
 - **The kernel** is `vmlinuz` of Ubuntu's `linux-image-6.8.0-1004-raspi`, version 6.8.0-1004.4, the one that
@@ -58,7 +58,7 @@ unaligned words too.
 |---|---:|---:|---:|---:|---:|---:|
 | **an arm64 kernel, its DEFLATE stream** | 10,673,998 | 29,900,808 | 370,253,805 | 462,374,611 | 0.80 | 689,196,169 |
 | 1 MiB of source text | 225,086 | 1,048,576 | 8,105,310 | 10,532,687 | 0.77 | 16,227,614 |
-| the same, 4,096 bytes a call | 225,086 | 1,048,576 | 8,161,873 | 10,586,805 | 0.77 | 16,286,486 |
+| the same, 4,096 bytes a call | 225,086 | 1,048,576 | 8,161,768 | 10,586,805 | 0.77 | 16,286,486 |
 | the same, fixed codes | 255,823 | 1,048,576 | 7,989,456 | 10,386,447 | 0.77 | 16,066,676 |
 | 1 MiB of zeros | 1,033 | 1,048,576 | 940,012 | 2,822,032 | 0.33 | 5,602,148 |
 | 1 MiB of noise, which zlib stores | 1,048,736 | 1,048,576 | 398,402 | 398,848 | 1.00 | 3,151,804 |

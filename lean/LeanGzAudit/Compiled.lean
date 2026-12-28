@@ -12,8 +12,7 @@ to other such functions. It reads the form Lean's compiler turns into C, which n
 every allocation, closure, boxed value and change of a reference count. None is
 allowed, and anything this file does not recognise is refused:
 
-* **No allocation, no second reference.** So a store in place is what Lean says it is, and
-  a core cannot make an `Output` of its own.
+* **No allocation, no second reference.** So a store in place is what Lean says it is.
 * **No constant.** Lean computes one in a module initialiser. That never runs in a linked
   core, which would read 0.
 * **No recursion but the two shared loops.** `LeanGz.Core.loop` and `wideLoop` count their rounds, so no work
@@ -24,7 +23,7 @@ allowed, and anything this file does not recognise is refused:
 It starts from the exported functions, since nothing else is linked: the build links
 each core by itself and drops the rest.
 
-It fails if a core makes a memory of its own, or if other code runs in the place of the code that is proved.
+It fails if a core makes a memory, an input or an output of its own, or looks at an address, or if other code runs in the place of the code that is proved.
 It also fails if anything outside an `Impl` file has code, whether or not a core reaches it. So what runs
 is where a reader looks for it, and a specification or a proof is never run by mistake.
 -/
@@ -77,18 +76,17 @@ def wordOperations : List Name :=
 def lending (name : Name) : Name :=
   mkPrivateNameCore `LeanGz.Memory.Impl (``Core.Mem ++ name)
 
-/-- What lends a memory. -/
-def lend : Name := lending `lend
+/-- What makes a second reference to a memory. -/
+def share : Name := lending `share
 
-/-- What gives a memory back. -/
-def backs : List Name := [lending `backInput, lending `backOutput]
+/-- What ends that. -/
+def settle : Name := lending `settle
 
 /-- The trusted loads and stores, and those that do nothing when they run. -/
 def primitives : List Name :=
   [``Core.Mem.inputByte, ``Core.Mem.inputWord, ``Core.Mem.outputByte, ``Core.Mem.outputWord, ``Core.Mem.workWord,
    ``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork,
-   ``Core.Mem.after, ``Core.Mem.reply, ``Core.Reply.after,
-   lend, lending `inputPart, lending `outputPart, lending `word] ++ backs
+   ``Core.Mem.reply, share, settle]
 
 /-- Whether a value is one of some arguments. -/
 def isAmong (x : VarId) (arguments : Array Arg) : Bool :=
@@ -102,15 +100,15 @@ partial def lentIn (lent : Option VarId) : FnBody → List String
   | .vdecl _ _ (.fap f arguments) b =>
     match lent with
     | none =>
-      if f == lend then
+      if f == share then
         -- After the three sizes comes the memory.
         match arguments[3]? with
         | some (Arg.var m) => lentIn (some m) b
         | _ => ["lends what this audit cannot name"]
-      else (if backs.contains f then ["gives back what was not lent"] else []) ++ lentIn none b
+      else (if f == settle then ["gives back what was not lent"] else []) ++ lentIn none b
     | some m =>
-      if backs.contains f && isAmong m arguments then lentIn none b
-      else if f == lend || backs.contains f || isAmong m arguments then
+      if f == settle && isAmong m arguments then lentIn none b
+      else if f == share || f == settle || isAmong m arguments then
         ["uses memory while it is lent"]
       else lentIn lent b
   | .vdecl _ _ (.lit _) b => lentIn lent b
@@ -167,13 +165,6 @@ def plantedShare {n c w : UInt64} (m : Core.Mem n c w) : Core.Mem n c w × Core.
 /-- Makes a memory of its own, at a place of its own. -/
 def plantedMemory (n c w : UInt64) (r : Core.Record n c w) : Core.Mem n c w := .of ⟨#[], rfl⟩ r
 
-/-- Makes an output address of its own. -/
-def plantedOutput {n c w : UInt64} (m : Core.Mem n c w) (h : 1 ≤ c.toNat) : Core.Mem n c w :=
-  m.putByte ⟨#[]⟩ 0 0 (by simpa using h)
-
-/-- Reads back the word of a reply, whose place in memory is no object. -/
-def plantedReply {n c w : UInt64} (r : Core.Reply n c w) : UInt64 := r.value
-
 /-- Counts without bound. -/
 def plantedCount (x : UInt64) : Nat := x.toNat
 
@@ -193,22 +184,22 @@ decreasing_by
   omega
 
 /-- Loads a word of a memory in the middle of lending it. -/
-def plantedLent {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) : Core.Mem n c 2 :=
+def plantedLent {n c : UInt64} (m : Core.Mem n c 2) (t : Core.Input n) : Core.Mem n c 2 :=
   let m := m.noteWork 0 (by decide)
-  m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>
-    lent.setWork 0 (m.workWord 0 (Core.Mem.head_noteWork ..)) (by decide)
+  m.askInput t 0 0 (Nat.zero_le _) (fun _ lent => lent.reply (m.workWord 0 (Core.Mem.head_noteWork ..)))
+    fun v m => m.setWork 0 v (by decide)
 
 /-- Lends a memory, and chooses before it is given back. -/
-def plantedChoice {n c : UInt64} (m : Core.Mem n c 2) (t : @& Core.Input n) (x : UInt64) : Core.Mem n c 2 :=
-  m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>
-    if x = 0 then lent else lent.setWork 0 x (by decide)
+def plantedChoice {n c : UInt64} (m : Core.Mem n c 2) (t : Core.Input n) (x : UInt64) : Core.Mem n c 2 :=
+  m.askInput t 0 0 (Nat.zero_le _) (fun _ lent => if x = 0 then lent.reply 1 else lent.reply x)
+    fun v m => m.setWork 0 v (by decide)
 
 -- The audit refuses each planted function for its own reason, so it can refuse.
 run_cmd do
   let env ← getEnv
   let planted := [(``plantedCell, "builds an object"), (``plantedShare, "reference count"),
     (``plantedMemory, "unknown primitive"),
-    (``plantedReply, "reads a field"), (``plantedOutput, "unknown primitive"), (``plantedCount, "unknown primitive"),
+    (``plantedCount, "unknown primitive"),
     (``plantedConstant, "is a constant"), (``plantedRecursion, "recurses"),
     (``plantedLent, "uses memory while it is lent"), (``plantedChoice, "does more than call")]
   for (f, why) in planted do
@@ -232,8 +223,8 @@ run_cmd do
 
 /-! ## Who makes a memory
 
-A `Mem` is an address when it runs, and Lean drops its record. So a core that made one out of the
-address of another, with other sizes or another record, would compile to nothing that the audit above could see. -/
+A memory, an input and an output are addresses when they run, and a reply is a word. Lean drops the rest. So a core
+that made one, or took one apart, would compile to nothing that the audit above could see. -/
 
 /-- What stands for memory, or for something in it. -/
 def models : List Name :=
@@ -242,13 +233,17 @@ def models : List Name :=
 /-- What a core may call in the memory's unit to get one of these. Each says in the model what it does
 when it runs. -/
 def givers : List Name :=
-  [``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork, ``Core.Mem.after,
-   ``Core.Mem.reply, ``Core.Reply.after, ``Core.Mem.lendInput]
+  [``Core.Mem.putByte, ``Core.Mem.putHalf, ``Core.Mem.putWord, ``Core.Mem.setWork, ``Core.Mem.reply,
+   ``Core.Mem.lendInput]
 
-/-- The declarations of the memory's unit that give back one of these and that no core may use. A
-constructor is one of them, and so is a field. -/
+/-- What gives back the word that one of these is when it runs. -/
+def insides : List Name := [``Core.Input.address, ``Core.Output.address, ``Core.Reply.value]
+
+/-- The declarations of the memory's unit that no core may use: those that give back one of these, those that
+give back the word that it is, and those that take one apart in a `match`. A constructor is one of them, and so is
+a field. -/
 def makers (env : Environment) : CoreM NameSet := do
-  let mut found : NameSet := {}
+  let mut found : NameSet := .ofList insides
   for h : i in [0:env.header.moduleNames.size] do
     unless (`LeanGz.Memory).isPrefixOf env.header.moduleNames[i] do continue
     for f in env.header.moduleData[i]!.constNames do
@@ -256,12 +251,20 @@ def makers (env : Environment) : CoreM NameSet := do
       let some info := env.find? f | throwError "{f} is not in the environment"
       let gives ← Meta.MetaM.run' <| Meta.forallTelescopeReducing info.type fun _ result =>
         return models.any result.getAppFn.isConstOf
-      if gives then found := found.insert f
+      let opens := models.contains f.getPrefix && (isAuxRecursor env f || info matches .recInfo _)
+      if gives || opens then found := found.insert f
   return found
 
-/-- The makers that a declaration uses. -/
-def makersIn (makers : NameSet) (info : ConstantInfo) : List Name :=
-  (info.getUsedConstantsAsSet.toList).filter makers.contains
+/-- The makers that a declaration uses. A field can also stand in a term by its number, and Lean makes a function
+out of a `match`, which another module can have as well. -/
+partial def makersIn (env : Environment) (makers : NameSet) (info : ConstantInfo) : List Name :=
+  let byNumber := models.filter fun type =>
+    (info.value? (allowOpaque := true)).any fun value =>
+      (value.find? fun | .proj t .. => t == type | _ => false).isSome
+  let used := info.getUsedConstantsAsSet.toList
+  let inMatches := (used.filter (Meta.isMatcherCore env)).flatMap fun f =>
+    ((env.find? f).map (makersIn env makers)).getD []
+  byNumber ++ used.filter makers.contains ++ inMatches
 
 /-- Says that a memory is larger than it is. -/
 def plantedLarger {n c : UInt64} (m : Core.Mem n c 1) (r : Core.Record n c 2) : Core.Mem n c 2 :=
@@ -271,15 +274,32 @@ def plantedLarger {n c : UInt64} (m : Core.Mem n c 1) (r : Core.Record n c 2) : 
 def plantedByHand {n c : UInt64} (m : Core.Mem n c 1) (r : Core.Record n c 2) : Core.Mem n c 2 :=
   ⟨m.place, (r = ·), r, rfl⟩
 
+/-- Makes an output address of its own. -/
+def plantedOutput {n c w : UInt64} (m : Core.Mem n c w) (h : 1 ≤ c.toNat) : Core.Mem n c w :=
+  m.putByte ⟨0⟩ 0 0 (by simpa using h)
+
+/-- Says that the bytes of an input are one place further on. -/
+def plantedInput {n : UInt64} (t : Core.Input n) : Core.Input n := { t with address := t.address + 1 }
+
+/-- Decides by an address. -/
+def plantedAddress {n : UInt64} (t : Core.Input n) : UInt64 := t.address
+
+/-- Takes the word of a reply, and loses the record of the loads that it came from. -/
+def plantedReply {n c w : UInt64} (r : Core.Reply n c w) : UInt64 := r.value
+
+/-- The same with a `match`. -/
+def plantedMatch {n c w : UInt64} (r : Core.Reply n c w) : UInt64 := match r with | ⟨v, _, _⟩ => v
+
 run_cmd do
   let env ← getEnv
   let makers ← liftCoreM (makers env)
-  for needed in [``Core.Mem.of, ``Core.Mem.mk, ``Core.Place.mk, ``Core.Input.mk, ``Core.Output.mk,
-      ``Core.Reply.mk, ``Core.Mem.place, ``Core.Reply.mem] do
+  for needed in [``Core.Mem.of, ``Core.Mem.mk, ``Core.Place.mk, ``Core.Input.of, ``Core.Input.mk, ``Core.Output.mk,
+      ``Core.Reply.mk, ``Core.Mem.place, ``Core.Reply.casesOn] do
     unless makers.contains needed do throwError "{needed} is not among what makes a memory"
-  for f in [``plantedLarger, ``plantedByHand] do
-    unless (env.find? f).any fun info => !(makersIn makers info).isEmpty do
-      throwError "the audit does not see that {f} makes a memory"
+  for f in [``plantedLarger, ``plantedByHand, ``plantedOutput, ``plantedInput, ``plantedAddress, ``plantedReply,
+      ``plantedMatch] do
+    unless (env.find? f).any fun info => !(makersIn env makers info).isEmpty do
+      throwError "the audit does not see that {f} makes a memory or opens one"
   let mut wrong : Array String := #[]
   let mut read : Nat := 0
   for h : i in [0:env.header.moduleNames.size] do
@@ -287,12 +307,12 @@ run_cmd do
     unless roleOf? module == some .impl && !(`LeanGz.Memory).isPrefixOf module do continue
     for info in env.header.moduleData[i]!.constants do
       read := read + 1
-      for f in makersIn makers info do
+      for f in makersIn env makers info do
         wrong := wrong.push s!"{info.name} uses {f}, which only the memory's unit may"
   if read == 0 then throwError "no core found: the audit read nothing"
   unless wrong.isEmpty do
     throwError m!"compiled-core audit failed:\n{"\n".intercalate wrong.toList}"
-  logInfo m!"compiled-core audit: none of {read} declarations of cores makes a memory of its own"
+  logInfo m!"compiled-core audit: none of {read} declarations of cores makes a memory of its own or opens one"
 
 /-! ## Code that stands in for the proved code
 

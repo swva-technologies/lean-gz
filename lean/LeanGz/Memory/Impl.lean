@@ -7,8 +7,8 @@ import LeanGz.Bits.Spec
 A core reads the compressed bytes (`Input`), and changes the output region and the work area.
 Lean would allocate to give back two changed memories, so one value, `Mem`, stands for both.
 In the compiled code a `Mem` is the work area's address and nothing else: its record is held in a
-statement and a proof, which Lean's compiler drops. The output's address
-goes beside it as an `Output`, which only the loads and stores of that region use.
+statement and a proof, which Lean's compiler drops. An `Input` and an `Output` are addresses too, as plain
+words, and only the loads and stores of their regions use them.
 
 The `extern` definitions here are trusted: nothing proves that the C text does what the Lean
 definition beside it says. These facts make them right.
@@ -19,19 +19,21 @@ definition beside it says. These facts make them right.
   is that load. A `Mem` also carries the proof that everything on its list is inside, and
   that what changed was stored to. So these promises hold for any core by construction.
 * **Only this file makes a memory.** A `Mem` made from the address of another, with a record of its
-  own choice, would compile to nothing. The audit of the cores refuses one that uses `Mem.of`, a
-  constructor, or anything else here that gives back a memory, but for those that it lists.
+  own choice, would compile to nothing. So would an `Input` or an `Output` at some other address. The audit of the
+  cores refuses one that uses `Mem.of`, a constructor, or anything else here that gives back one of these, but for
+  those that it lists. It refuses one that looks at an address as well.
 * **One owner.** A store in place is right only if nothing else still uses the old contents.
   Lean's compiler shares a value by changing its reference count. The audit of the compiled
   form refuses that, and a core that did it would not link.
-* **One output.** A core cannot make an `Output`, only pass on the one it was given.
-* **A word in place of an address.** A call whose answer is one word gives back a `Reply`: a word
-  in the compiled code, and the word with the memory's record in the model. A core cannot read
-  one, only return it. One that asked another core gets the word from `askInput` or `askOutput`.
-* **Memory is lent and given back.** `lendInput`, `askInput` and `askOutput` let one core call another
-  on part of its memory. In the compiled code that is a second address into the same memory, so
-  the lender must not touch it in between. The parts of these three are private, and the audit of the
-  compiled form refuses a use of memory that is lent.
+* **A word for an answer.** A call whose answer is one word gives back a `Reply`: the word in the compiled
+  code, and the word with the memory's record in the model. A core cannot read one, only return it. One that asked
+  another core gets the word from `askInput` or `askOutput`, together with the record.
+* **Memory is lent and given back.** `lendInput` hands the whole memory to another core, which gives it back. With
+  `askInput` and `askOutput` the other core only answers with a word, and has no output and no work area to
+  store in. There the compiled code has a second reference to the memory, which the lender must not use in between. The
+  parts of these are private, and the audit of the compiled form refuses a use of memory that is lent.
+* **An address is where its bytes are.** An `Input` says in the model what is at each address, and its bytes are
+  those from its own address on. So a part of it that began at a wrong address would fail the proofs.
 * **Unaligned words.** An eight-byte load or store at any address assumes a little-endian
   machine and, on AArch64, normal memory with the MMU on.
 
@@ -43,6 +45,21 @@ count covers loops inside loops. The method is lean-boot's.
 namespace LeanGz
 
 namespace Core
+
+namespace Input
+
+variable {n : UInt64}
+
+/-- The input at `address`, where `source` says what is at each address. When it runs, it is the address. Only the
+definitions of this file may use it: a core that did could say what it likes of what is there. -/
+@[macro_inline] def of (address : UInt64) (source : UInt64 → UInt8) : Input n :=
+  ⟨address, (source = ·), source, rfl⟩
+
+@[simp] theorem source_of (address : UInt64) (source : UInt64 → UInt8) :
+    (of address source : Input n).source = source :=
+  (congrFun (Classical.choose_spec (of (n := n) address source).one) source).mpr rfl
+
+end Input
 
 namespace Mem
 
@@ -128,15 +145,9 @@ def setWork (m : Mem n c w) (i v : UInt64) (h : i.toNat < w.toNat) : Mem n c w :
 @[inline] def tick (m : Mem n c w) : Mem n c w :=
   of m.place { m.record with rounds := m.record.rounds + 1 }
 
-/-- Ends the use of the input and the output's address, for an exported call. Lean would
-otherwise give back references to them, and they are bare addresses with no count of
-references. Nothing happens when it runs. -/
-@[extern c inline "#6"]
-def after (_t : Input n) (_o : Output c) (m : Mem n c w) : Mem n c w := m
-
-/-- Ends a call whose answer is the word `v`. -/
-@[extern c inline "((lean_object *)(uintptr_t)#5)"]
-def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m⟩
+/-- Ends a call whose answer is the word `v`. The memory is let go: whoever called has it still. -/
+@[extern c inline "#5"]
+def reply (m : Mem n c w) (v : UInt64) : Reply n c w := ⟨v, m.isRecord, m.one⟩
 
 theorem head_noteInput (m : Mem n c w) (i length : UInt64) (h) :
     (m.noteInput i length h).log.head? = some ⟨.input, false, i.toNat, length.toNat⟩ := by
@@ -186,80 +197,56 @@ One core calls another on part of its memory. The other one sees an input, an ou
 area of its own, and its record starts empty. When it is done, what it stored and its record
 become the lender's, with each access where it falls in the lender's memory. -/
 
-/-- The memory that another core gets: the output region up to some byte, and the work area from word
-`base`. -/
-@[extern c inline "((lean_object *)((uint64_t *)#4 + #5))"]
-private def lend (m : @& Mem n c w) (base : UInt64) (n' c' w' : UInt64) : Mem n' c' w' :=
-  of m.place (m.record.lent base.toNat n' c' w')
+/-- The input of another core: `size` bytes of this one from `start`. It has the same bytes at the same
+addresses, and begins at another. -/
+@[inline] private def inputPart (t : Input n) (start size : UInt64) : Input size :=
+  ⟨t.address + start, t.isSource, t.one⟩
 
-/-- The input of another core: `size` bytes of this one from `start`. -/
-@[extern c inline "((lean_object *)((uint8_t const *)#2 + #3))"]
-private def inputPart (t : @& Input n) (start size : UInt64)
-    (h : start.toNat + size.toNat ≤ n.toNat) : Input size where
-  bytes := (t.bytes.drop start.toNat).take size.toNat
-  sized := by rw [List.length_take, List.length_drop, t.sized]; omega
+/-- The same from the output region, where byte `p` is at the region's address and `p`. Only a core that cannot
+store gets it, so these bytes stay as they are while they are in use. -/
+@[inline] private def outputPart (m : Mem n c w) (o : Output c) (start size : UInt64) : Input size :=
+  .of (o.address + start) fun a => m.now.output (a - o.address).toNat
 
-/-- The same from the output region. It is made from memory that was lent without any output, so
-no store changes these bytes while they are in use. -/
-@[extern c inline "((lean_object *)((uint8_t const *)#5 + #6))"]
-private def outputPart (m : @& Mem n 0 w) (_o : @& Output c) (start size : UInt64)
-    (_h : start.toNat + size.toNat ≤ c.toNat) : Input size where
-  bytes := (List.range size.toNat).map fun k => m.now.output (start.toNat + k)
-  sized := by simp
+/-- A second reference to the memory, for another core that only answers with a word. It has no output and no
+work area there, so it cannot store. Nothing happens when it runs. -/
+@[extern c inline "#4"]
+private def share (m : @& Mem n c w) (n' : UInt64) : Mem n' 0 0 :=
+  of m.place (m.record.lent n' 0 0)
 
-/-- The word of a reply. -/
-@[extern c inline "((uint64_t)(uintptr_t)#4)"]
-private def word (r : @& Reply n c w) : UInt64 := r.value
-
-/-- Ends the lending to a core whose input was part of this one's. -/
-@[extern c inline "#7"]
-private def backInput {n' c' w' : UInt64} (m : Mem n c w) (start base : UInt64) (_t : Input n')
-    (r : Reply n' c' w') (hn : start.toNat + n'.toNat ≤ n.toNat) (hc : c'.toNat ≤ c.toNat)
-    (hw : base.toNat + w'.toNat ≤ w.toNat) : Mem n c w :=
-  of m.place (m.record.returned .input start.toNat base.toNat r.mem.record (.inl ⟨rfl, hn⟩) hc hw)
-
-/-- Ends the lending to a core whose input was part of the output. -/
-@[extern c inline "#6"]
-private def backOutput {n' w' : UInt64} (m : Mem n c w) (start base : UInt64) (_t : Input n')
-    (r : Reply n' 0 w') (hn : start.toNat + n'.toNat ≤ c.toNat)
-    (hw : base.toNat + w'.toNat ≤ w.toNat) : Mem n c w :=
-  of m.place (m.record.returned .output start.toNat base.toNat r.mem.record (.inr ⟨rfl, hn⟩) (Nat.zero_le _) hw)
+/-- Ends that, with the record that the memory has now. It takes the other core's answer, so that Lean cannot put
+a later store before the loads that the answer came from. Nothing happens when it runs. -/
+@[extern c inline "#4"]
+private def settle (m : Mem n c w) (isRecord : Record n c w → Prop) (one : ∃ r, (r = ·) = isRecord)
+    (_v : UInt64) : Mem n c w :=
+  ⟨m.place, isRecord, one⟩
 
 /-- Calls another core. It gets `size` bytes of the input from `start`, the first `c'` bytes of the output
-region, and `w'` words of the work area from `base`. -/
-@[inline] def lendInput (m : Mem n c w) (t : @& Input n) (start size c' base w' : UInt64)
-    (hn : start.toNat + size.toNat ≤ n.toNat) (hc : c'.toNat ≤ c.toNat)
-    (hw : base.toNat + w'.toNat ≤ w.toNat)
+region, and the first `w'` words of the work area. -/
+@[inline] def lendInput (m : Mem n c w) (t : Input n) (start size c' w' : UInt64)
+    (hn : start.toNat + size.toNat ≤ n.toNat) (hc : c'.toNat ≤ c.toNat) (hw : w'.toNat ≤ w.toNat)
     (run : Input size → Mem size c' w' → Mem size c' w') : Mem n c w :=
-  let part := inputPart t start size hn
-  let r := (run part (m.lend base size c' w')).reply 0
-  m.backInput start base part r hn hc hw
+  let r := run (inputPart t start size) (of m.place (m.record.lent size c' w'))
+  of r.place (m.record.returned .input start.toNat r.record (.inl ⟨rfl, hn⟩) hc hw)
 
-/-- The same for a core that answers with a word, and gets no output. Goes on with the word. -/
-@[inline] def askInput {α : Type} (m : Mem n c w) (t : @& Input n) (start size base w' : UInt64)
-    (hn : start.toNat + size.toNat ≤ n.toNat) (hw : base.toNat + w'.toNat ≤ w.toNat)
-    (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) : α :=
-  let part := inputPart t start size hn
-  let r := run part (m.lend base size 0 w')
-  let v := word r
-  next v (m.backInput start base part r hn (Nat.zero_le _) hw)
+/-- Asks another core about `size` bytes of the input from `start`, and goes on with the word that it answers. -/
+@[inline] def askInput {α : Type} (m : Mem n c w) (t : Input n) (start size : UInt64)
+    (hn : start.toNat + size.toNat ≤ n.toNat)
+    (run : Input size → Mem size 0 0 → Reply size 0 0) (next : UInt64 → Mem n c w → α) : α :=
+  let r := run (inputPart t start size) (m.share size)
+  next r.value (m.settle
+    (m.record.returned .input start.toNat r.record (.inl ⟨rfl, hn⟩) (Nat.zero_le _) (by simp) = ·)
+    ⟨_, rfl⟩ r.value)
 
-/-- The same for a core whose input is `size` bytes of the output region from `start`. -/
-@[inline] def askOutput {α : Type} (m : Mem n c w) (o : @& Output c) (start size base w' : UInt64)
-    (hn : start.toNat + size.toNat ≤ c.toNat) (hw : base.toNat + w'.toNat ≤ w.toNat)
-    (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) : α :=
-  let lent := m.lend base size 0 w'
-  let part := lent.outputPart o start size hn
-  let r := run part lent
-  let v := word r
-  next v (m.backOutput start base part r hn hw)
+/-- The same about `size` bytes of the output region from `start`. -/
+@[inline] def askOutput {α : Type} (m : Mem n c w) (o : Output c) (start size : UInt64)
+    (hn : start.toNat + size.toNat ≤ c.toNat)
+    (run : Input size → Mem size 0 0 → Reply size 0 0) (next : UInt64 → Mem n c w → α) : α :=
+  let r := run (m.outputPart o start size) (m.share size)
+  next r.value (m.settle
+    (m.record.returned .output start.toNat r.record (.inr ⟨rfl, hn⟩) (Nat.zero_le _) (by simp) = ·)
+    ⟨_, rfl⟩ r.value)
 
 end Mem
-
-/-- Ends the use of the input, for an exported call that gives back a word, as `Mem.after` does
-for one that gives back memory. -/
-@[extern c inline "#5"]
-def Reply.after {n c w : UInt64} (_t : Input n) (r : Reply n c w) : Reply n c w := r
 
 /-! ## The loop -/
 

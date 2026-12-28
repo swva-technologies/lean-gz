@@ -70,12 +70,12 @@ def Access.Inside (a : Access) (n c w : Nat) : Prop :=
   | .input, true => False
 
 /-- Where an access of a core falls in the memory of the one that called it. The input began at byte
-`start` of `source`, and the work area at word `base`. -/
-noncomputable def Access.placed (a : Access) (source : Region) (start base : Nat) : Access :=
+`start` of `source`, and the other two where the caller's do. -/
+noncomputable def Access.placed (a : Access) (source : Region) (start : Nat) : Access :=
   match a.region with
   | .input => ⟨source, a.store, start + a.start, a.length⟩
   | .output => a
-  | .work => ⟨.work, a.store, 8 * base + a.start, a.length⟩
+  | .work => a
 
 /-- What changed between two memories was stored to. -/
 def Honest (before after : Memory) (accesses : List Access) : Prop :=
@@ -86,18 +86,29 @@ def Honest (before after : Memory) (accesses : List Access) : Prop :=
 
 namespace Core
 
-/-- The compressed bytes, `n` of them. In the compiled code, their address. -/
-structure Input (n : UInt64) where
-  /-- Their contents, in the model only. -/
-  bytes : List UInt8
-  /-- There are `n`. -/
-  sized : bytes.length = n.toNat
+/-- The compressed bytes, `n` of them. In the compiled code, the address of the first.
 
-/-- Where the output region is. In the compiled code, its address. The model has nothing to
-say about it. -/
+What is at each address is held as the property of being that. Lean's compiler drops properties and proofs
+from every type, so it keeps the address alone, as one word. -/
+structure Input (n : UInt64) where
+  /-- The address of the first byte. -/
+  address : UInt64
+  /-- Being what is at each address. -/
+  isSource : (UInt64 → UInt8) → Prop
+  /-- There is something. -/
+  one : ∃ source, (source = ·) = isSource
+
+/-- What is at each address, as far as an input knows. -/
+noncomputable def Input.source {n : UInt64} (t : Input n) : UInt64 → UInt8 := Classical.choose t.one
+
+/-- The bytes of an input: those from its address on. -/
+noncomputable def Input.bytes {n : UInt64} (t : Input n) : List UInt8 :=
+  (List.range n.toNat).map fun k => t.source (t.address + .ofNat k)
+
+/-- Where the output region is. In the compiled code, its address, as one word. -/
 structure Output (c : UInt64) where
-  /-- Something that a core cannot make without allocating, so that it cannot make one. -/
-  token : Array Unit
+  /-- The address of the first byte. -/
+  address : UInt64
 
 /-- What the output region of `c` bytes and the work area of `w` words hold during a call, and what the
 call did to them. It exists in the model only. -/
@@ -125,9 +136,8 @@ structure Place where
 
 /-- The output region and the work area. In the compiled code, the address of the work area.
 
-The record is held as the property of being that record. Lean's compiler drops properties and
-proofs from every type, so it keeps the address alone, and code that only changes the record
-compiles to nothing. -/
+The record is held as the property of being that record, as the bytes of an `Input` are. So code that only
+changes the record compiles to nothing. -/
 structure Mem (n c w : UInt64) where
   /-- The address. -/
   place : Place
@@ -136,14 +146,18 @@ structure Mem (n c w : UInt64) where
   /-- There is one. -/
   one : ∃ r, (r = ·) = isRecord
 
-/-- What a call gives back whose answer is one word. In the compiled code, that word, in place of an
-address. The memory is there in the model only, for its record and for what the call changed in
-place. -/
+/-- What a call gives back whose answer is one word. In the compiled code, that word. The record of the
+memory is there in the model only. -/
 structure Reply (n c w : UInt64) where
   /-- The word. -/
   value : UInt64
-  /-- The memory when the call ended. -/
-  mem : Mem n c w
+  /-- Being the record when the call ended. -/
+  isRecord : Record n c w → Prop
+  /-- There is one. -/
+  one : ∃ r, (r = ·) = isRecord
+
+/-- The record of a memory when the call ended that gave this reply. -/
+noncomputable def Reply.record {n c w : UInt64} (r : Reply n c w) : Record n c w := Classical.choose r.one
 
 namespace Mem
 
@@ -231,34 +245,32 @@ One core calls another on part of its memory. The other one sees an input, an ou
 area of its own, and its record starts empty. When it is done, what it stored and its record
 become the lender's, with each access where it falls in the lender's memory. -/
 
-/-- What a core begins with that is lent the output region up to some byte, and the work area from word
-`base`. -/
-noncomputable def lent (m : Record n c w) (base : Nat) (n' c' w' : UInt64) : Record n' c' w' where
-  before := ⟨m.now.output, fun j => m.now.work (base + j)⟩
-  now := ⟨m.now.output, fun j => m.now.work (base + j)⟩
+/-- What a core begins with that is lent the first bytes of the output region and the first words of the
+work area. -/
+noncomputable def lent (m : Record n c w) (n' c' w' : UInt64) : Record n' c' w' where
+  before := m.now
+  now := m.now
   log := []
   rounds := 0
   inside := fun _ h => by cases h
   honest := ⟨fun _ h => absurd rfl h, fun _ h => absurd rfl h⟩
 
 /-- What `m` is once a core gave back `r`, which ran on part of it. Bytes and words that it stored to are
-as it left them, and the others as they were. Its input began at byte `start` of `source`,
-and its work area at word `base`. -/
-noncomputable def returned {n' c' w' : UInt64} (m : Record n c w) (source : Region) (start base : Nat)
+as it left them, and the others as they were. Its input began at byte `start` of `source`. -/
+noncomputable def returned {n' c' w' : UInt64} (m : Record n c w) (source : Region) (start : Nat)
     (r : Record n' c' w')
     (hs : source = .input ∧ start + n'.toNat ≤ n.toNat ∨
       source = .output ∧ start + n'.toNat ≤ c.toNat)
-    (hc : c'.toNat ≤ c.toNat) (hw : base + w'.toNat ≤ w.toNat) : Record n c w where
+    (hc : c'.toNat ≤ c.toNat) (hw : w'.toNat ≤ w.toNat) : Record n c w where
   before := m.before
   now := open Classical in {
     output := fun p =>
       if ∃ a ∈ r.log, a.region = .output ∧ a.store ∧ a.Covers p then r.now.output p
       else m.now.output p
     work := fun j =>
-      if base ≤ j ∧ ∃ a ∈ r.log, a.region = .work ∧ a.store ∧ ∃ p, a.Covers p ∧ p / 8 = j - base then
-        r.now.work (j - base)
+      if ∃ a ∈ r.log, a.region = .work ∧ a.store ∧ ∃ p, a.Covers p ∧ p / 8 = j then r.now.work j
       else m.now.work j }
-  log := r.log.map (·.placed source start base) ++ m.log
+  log := r.log.map (·.placed source start) ++ m.log
   rounds := m.rounds + r.rounds
   inside := by
     intro b hb
@@ -279,10 +291,8 @@ noncomputable def returned {n' c' w' : UInt64} (m : Record n c w) (source : Regi
     · dsimp only at hj
       split at hj
       · next h =>
-        obtain ⟨hb, ⟨region, store, first, length⟩, ha, rfl, h1, p, ⟨h2, h3⟩, h4⟩ := h
-        refine ⟨_, List.mem_append_left _ (List.mem_map_of_mem ha), rfl, h1, 8 * base + p, ?_, ?_⟩
-        · simp only [Access.placed, Access.Covers] at h2 h3 ⊢; omega
-        · omega
+        obtain ⟨⟨region, store, first, length⟩, ha, rfl, h1, h2⟩ := h
+        exact ⟨_, List.mem_append_left _ (List.mem_map_of_mem ha), rfl, h1, h2⟩
       · exact (m.honest.2 j hj).imp fun _ ⟨ha, h⟩ => ⟨List.mem_append_right _ ha, h⟩
 
 end Record

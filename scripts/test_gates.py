@@ -176,7 +176,7 @@ CASES = [
                 EXPORT + "def planted (x : UInt64) : UInt64 := x + table\n"),
      FACE_CRC32, "writable data"),
     ("a call of another type",
-     replace(CRC32_CALLS, "*(uint64_t, uint64_t", "*(uint64_t, uint32_t"), FACE_CRC32,
+     replace(CRC32_CALLS, "\"uint64_t(uint64_t, uint64_t", "\"uint64_t(uint64_t, uint32_t"), FACE_CRC32,
      "lean_gz_crc32_update is not"),
     ("a copy that goes too far", replace(COPY, "copyWords t out (count >>> 3)", "copyWords t out (count >>> 2)"),
      FACE, "omega could not"),
@@ -186,7 +186,7 @@ CASES = [
      FACE_CRC32, "Crc32/Refinement.lean"),
     ("words moved past the end of the input", replace(CRC32, "(n - 40) >>> 5", "(n + 40) >>> 5"),
      FACE_CRC32, "Crc32/Impl.lean"),
-    ("a checksum given back wrongly", replace(MEMORY, "(uintptr_t)#5)", "(uintptr_t)(#5 + 1))"),
+    ("a checksum given back wrongly", replace(MEMORY, '"#5"', '"(#5 + 1)"'),
      REPLAY, "CRC-32, compiled from Lean: after 0 answers, one differs"),
     ("a limit of code words one too high", replace(CODES, "((value + k) <<<", "((value + k + 1) <<<"),
      FACE, "Codes/Refinement/Build.lean"),
@@ -206,13 +206,16 @@ CASES = [
     ("a core that reads memory while it is lent",
      append(GZIP_CORE, "namespace LeanGz.Core\n" + EXPORT + "def planted (n c : UInt64) (t : Input n) (m : Mem n c 2) : Mem n c 2 :=\n"
             "  let m := m.noteWork 0 (by decide)\n"
-            "  Mem.after t ⟨#[]⟩ (m.lendInput t 0 0 0 1 1 (Nat.zero_le _) (Nat.zero_le _) (by decide) fun _ lent =>\n"
-            "    lent.setWork 0 (m.workWord 0 (Mem.head_noteWork ..)) (by decide))\nend LeanGz.Core\n"),
+            "  m.askInput t 0 0 (Nat.zero_le _) (fun _ lent => lent.reply (m.workWord 0 (Mem.head_noteWork ..)))\n"
+            "    fun v m => m.setWork 0 v (by decide)\nend LeanGz.Core\n"),
      COMPILED, "uses memory while it is lent"),
     ("a core that says its memory is larger",
      append(GZIP_CORE, "namespace LeanGz.Core\n" + DOC + "def planted {n c : UInt64} (m : Mem n c 1) (r : Record n c 2) : Mem n c 2 :=\n"
             "  .of m.place r\nend LeanGz.Core\n"),
      COMPILED, "planted uses LeanGz.Core.Mem.of, which only the memory's unit may"),
+    ("a core that decides by an address",
+     append(GZIP_CORE, "namespace LeanGz.Core\n" + DOC + "def planted {n : UInt64} (t : Input n) : UInt64 := t.address\nend LeanGz.Core\n"),
+     COMPILED, "planted uses LeanGz.Core.Input.address, which only the memory's unit may"),
     ("a core that runs other code than it proves",
      append(GZIP_CORE, "namespace LeanGz.Core\n" + DOC + "def plantedOther (v : UInt64) : UInt64 := v + 1\n"
             + DOC + "@[implemented_by plantedOther] def planted (v : UInt64) : UInt64 := v\nend LeanGz.Core\n"),
@@ -223,10 +226,10 @@ CASES = [
      FACE_GZIP, "Gzip/Refinement.lean"),
     ("a checksum of too few bytes", replace(GZIP_CORE, "out old (written - old)", "out old (written - old - 1)"),
      FACE_GZIP, "Gzip/Impl.lean"),
-    ("memory lent from the wrong word", replace(MEMORY, "((uint64_t *)#4 + #5)", "((uint64_t *)#4 + #5 + 1)"),
-     REPLAY, "gzip, compiled from Lean: after 0 answers, one differs"),
-    ("the output lent from the wrong byte", replace(MEMORY, "((uint8_t const *)#5 + #6)", "((uint8_t const *)#5 + #6 + 1)"),
-     REPLAY, "gzip, compiled from Lean: after "),
+    ("an input lent from the wrong byte", replace(MEMORY, "⟨t.address + start,", "⟨t.address + start + 1,"),
+     FACE_GZIP, "Memory/Refinement.lean"),
+    ("the output lent from the wrong byte", replace(MEMORY, ".of (o.address + start)", ".of (o.address + start + 1)"),
+     FACE_GZIP, "Memory/Refinement.lean"),
     ("a refusal by another name", replace(GZIP_CODE, "10 => Answer::Refused(Refusal::WrongChecksum)",
                                           "10 => Answer::Refused(Refusal::WrongLength)"),
      REPLAY, "gzip, compiled from Lean: after "),

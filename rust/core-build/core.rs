@@ -23,7 +23,7 @@ pub(crate) struct Core {
     /// The other modules with code that it calls.
     pub(crate) with: &'static [&'static str],
     /// Its calls: the symbol, its type in Rust and its type in C. In C, the
-    /// caller's memory is a `lean_object *`.
+    /// caller's work area is a `lean_object *`, and the other two regions are addresses in words.
     pub(crate) calls: &'static [(&'static str, &'static str, &'static str)],
 }
 

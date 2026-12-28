@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (28 December 2026, version 0.12.0):** steps 1 to 8 and row 9.1 are merged, and row 9.2 is in review. Nothing runs in a product yet.
+**Status (28 December 2026, version 0.13.0):** steps 1 to 8 and rows 9.1 and 9.2 are merged, and row 9.3 is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -247,8 +247,8 @@ has the same inputs and answers. A clean `lake build LeanGz` on four processors 
 
 ## Step 9. Less trusted C text
 
-`Memory/Impl.lean` had 22 definitions whose code is C text, and has 18 since row 9.2, and nothing proves that the text does what the
-definition says. The maintainer chose this step on 28 December 2026 (decision D29). No promise changes.
+`Memory/Impl.lean` had 22 definitions whose code is C text, 18 after row 9.2, and has 12 since row 9.3. Nothing proves that
+such a text does what the definition says. The maintainer chose this step on 28 December 2026 (decision D29). No promise changes.
 
 | Row | Work | Done when |
 |---|---|---|
@@ -257,7 +257,9 @@ definition says. The maintainer chose this step on 28 December 2026 (decision D2
 | 9.3 | The addresses of the input and the output, and a reply's word, are plain words | 12 texts are left: five loads, four stores and three that do nothing when they run |
 
 Before row 9.2 the real kernel took 408,565,927 instructions, and with it 408,565,281. In calls of 65,536 bytes it took
-409,408,875 and takes 409,410,085, which is 1,210 more. An unproved trial of both rows took 408,565,285.
+409,408,875 and took 409,410,085, which is 1,210 more. With row 9.3 the two take 408,565,285 and 409,408,145.
+A trial of row 9.3 had proofs that did not depend on an address, so a wrong sum of addresses would have passed.
+Now an input says what is at each address, and the sums are proved (decision D31).
 
 ## What is trusted
 

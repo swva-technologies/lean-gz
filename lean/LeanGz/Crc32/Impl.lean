@@ -121,6 +121,6 @@ call or for another core. -/
 does not use its address. -/
 @[export lean_gz_crc32_update] def update (n crc : UInt64) (t : Input n) (m : Mem n 0 0) :
     Reply n 0 0 :=
-  Reply.after t (goOn crc t m)
+  goOn crc t m
 
 end LeanGz.Core.Crc32
