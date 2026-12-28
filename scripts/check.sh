@@ -24,6 +24,7 @@ target=aarch64-unknown-none-softfloat
 )
 python3 scripts/check_dependencies.py
 python3 scripts/check_unsafe.py
+python3 scripts/check_memory.py
 python3 scripts/test_cores.py
 python3 scripts/compare_zlib.py
 python3 scripts/test_gates.py

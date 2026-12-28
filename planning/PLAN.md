@@ -1,8 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Plan
 
-**Status (26 December 2026, version 0.10.0):** steps 1 to 7 and rows 8.1 and 8.2 are merged, and row 8.3, the last of step 8,
-is in review. Nothing runs in a product yet.
+**Status (28 December 2026, version 0.11.0):** steps 1 to 8 are merged, and row 9.1 is in review. Nothing runs in a product yet.
 
 Steps run in this order, each in its own pull request. A step starts when the one above is
 merged. A row uses only rows above it.
@@ -21,6 +20,7 @@ merged. A row uses only rows above it.
 | `lean/LeanGzAudit/Audit.lean` | fails the build on another axiom, another import, a file nothing imports, or a promise "kept" by an assumption or a stand-in |
 | `lean/LeanGzAudit/Layout.lean`, `Roles.lean` | fails the build if a file is outside the layout or imports what its role may not |
 | `lean/LeanGzAudit/Compiled.lean` | fails the build if what a core compiles to allocates, counts references, reads a constant, repeats other than by the two shared loops, uses memory that it lent, or if anything but an `Impl` file has code |
+| `lean/LeanGzAudit/Alone.lean` | makes a function of each trusted C text, for `scripts/check_memory.py` |
 | `lean/LeanGzAudit/Consistent.lean` | a proof that no list of promises contradicts itself |
 | `lean/LeanGzAudit/Specifications.lean`, `SpecCopies.lean` | the specification, compiled for the tests that run it |
 | `lean/LeanGzAudit/Examples.lean` | small runs, checked at build time |
@@ -33,6 +33,7 @@ merged. A row uses only rows above it.
 | `rust/lean-gz-inflate/` | the Rust face of the DEFLATE decoder |
 | `rust/lean-gz-test/` | the test program: replays the specification's answers and counts instructions |
 | `scripts/test_cores.py` | runs it on the host and under QEMU |
+| `scripts/check_memory.py` | fails if a trusted C text is not on its list, or compiles to other instructions than the list says |
 | `scripts/inputs.py` | makes the streams that are measured, and those of real files |
 | `scripts/kernel.py` | fetches the real `Image.gz` |
 | `docs/MEASUREMENTS.md` | the numbers |
@@ -243,6 +244,19 @@ has the same inputs and answers. A clean `lake build LeanGz` on four processors 
 54.8 s and 52.7 s after. So there is no gain, and perhaps a loss of a few seconds.
 
 **Rows 8.2 and 8.3:** the same checks, with the same result. All 43 modules are in ten units, and the list is gone.
+
+## Step 9. Less trusted C text
+
+`Memory/Impl.lean` has 22 definitions whose code is C text, and nothing proves that the text does what the
+definition says. The maintainer chose this step on 28 December 2026 (decision D29). No promise changes.
+
+| Row | Work | Done when |
+|---|---|---|
+| 9.1 | A gate on what each text compiles to | a wrong address, a wrong width and an unknown text are refused |
+| 9.2 | The record in `Mem` is erased by Lean's compiler, not hidden by a C text. So the texts that only change the record go. Only `Memory/Impl.lean` may make a memory, and a gate holds that | the proofs are ported, and the real kernel takes no more instructions |
+| 9.3 | The addresses of the input and the output, and a reply's word, are plain words | 12 texts are left: five loads, four stores and three that do nothing when they run |
+
+An unproved trial of 9.2 and 9.3 took 408,565,285 instructions on the real kernel, and 408,565,927 before.
 
 ## What is trusted
 

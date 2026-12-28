@@ -35,6 +35,7 @@ so. Numbers are never reused.
 | D26 | Lean is 4.37.1, and was 4.28.0 before | Maintainer, 25 December 2026 |
 | D27 | The Lean files are laid out by unit: a directory for each thing that is specified, with `Spec`, `Impl`, `Refinement` and `Theorems`. A gate checks the imports, and another that only `Impl` has code | Maintainer, 26 December 2026 |
 | D28 | The specification does not run. Tests run a copy of it that is compiled for them | Maintainer, 26 December 2026, with the map of D27 |
+| D29 | CI holds each trusted C text to the instructions that it must be. Then the texts that Lean can do without go | Maintainer, 28 December 2026. The form of the gate is a default |
 
 ## D7: How bounds and work are stated
 
@@ -266,3 +267,19 @@ lists what the tests run.
 
 Nothing new is trusted for the proofs. For the tests, as before, Lean's compiler has to be right about these
 definitions. The replay's inputs and answers are the same bytes as before the change.
+
+## D29: What each C text compiles to
+
+Nothing proves that the C text of a load or a store does what the Lean definition beside it says. A core inlines the texts, so
+their instructions cannot be found in it one by one. `LeanGzAudit/Alone.lean` has Lean make a function of each
+text, with the types that a core gets, and `scripts/check_memory.py` compares its machine code with a list. A load is one
+load, and a store is one store and a move that gives the memory back.
+
+- **The texts come from Lean's environment,** so one that is not on the list is refused.
+- **Each is compiled twice.** We planted a store that copies eight bytes out of a variable of four. That is
+  undefined in C, and the optimizer made the right store of it here. Without the optimizer the store has the wrong width.
+- **What is still trusted:** that the list says what the Lean definitions mean, and that the compiler does the same where
+  it inlines a text.
+
+lean-sha256 has no trusted load or store, because its core works on a block of fixed size. No exported call here has
+an input of fixed size. To take the loads out, a loop and its index would have to move to Rust or C, where nothing is proved.
