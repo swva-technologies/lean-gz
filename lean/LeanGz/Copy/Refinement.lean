@@ -91,9 +91,10 @@ theorem copyWords_ends (t : Input n) (out : Output c) (count i o : UInt64) (m : 
       simp only [UInt64.reduceToNat]; omega
     · rw [toNat_add_of_le (z := c) (by simp only [UInt64.reduceToNat]; omega)]
       simp only [UInt64.reduceToNat]; omega
-    · refine hc.piece (length := 8) (Nat.le_add_right _ _) ⟨rfl, rfl, rfl, fun p => ?_, fun _ hb => ?_⟩
-      · exact putWord_inputWord _ _ t out i' o' (by omega) ho _ _ p
-      · exact ((hb.other _ (by simp)).store _ 8 (by omega) (by omega))
+    · refine hc.piece (length := 8) (Nat.le_add_right _ _) ⟨by simp, by simp, by simp, fun p => ?_, fun _ hb => ?_⟩
+      · exact putWord_inputWord _ _ t out i' o' (by omega) ho _ _ (by simp) p
+      · simp only [Mem.log_putWord, Mem.log_noteInput, Mem.log_tick]
+        exact ((hb.other _ (by simp)).store _ 8 (by omega) (by omega))
   · rintro i' o' _ _ m' _ ⟨k, hk, _, _, hc⟩
     simp only [UInt64.toNat_zero, Nat.add_zero] at hk
     exact hk ▸ hc
@@ -117,9 +118,10 @@ theorem copyBytes_ends (t : Input n) (out : Output c) (count i o : UInt64) (m : 
       simp only [UInt64.reduceToNat]; omega
     · rw [toNat_add_of_le (z := c) (by simp only [UInt64.reduceToNat]; omega)]
       simp only [UInt64.reduceToNat]; omega
-    · refine hc.piece (length := 1) (Nat.le_add_right _ _) ⟨rfl, rfl, rfl, fun p => ?_, fun _ hb => ?_⟩
-      · exact putByte_inputByte _ _ t out i' o' (by omega) ho _ _ p
-      · exact ((hb.other _ (by simp)).store _ 1 (by omega) (by omega))
+    · refine hc.piece (length := 1) (Nat.le_add_right _ _) ⟨by simp, by simp, by simp, fun p => ?_, fun _ hb => ?_⟩
+      · exact putByte_inputByte _ _ t out i' o' (by omega) ho _ _ (by simp) p
+      · simp only [Mem.log_putByte, Mem.log_noteInput, Mem.log_tick]
+        exact ((hb.other _ (by simp)).store _ 1 (by omega) (by omega))
   · rintro i' o' _ _ m' _ ⟨k, hk, _, _, hc⟩
     simp only [UInt64.toNat_zero, Nat.add_zero] at hk
     exact hk ▸ hc
@@ -215,8 +217,9 @@ theorem putHalf_piece (m : Mem n c w) (out : Output c) (x v : UInt64) (h) {b sta
     (hv : ∀ k, k < 4 → UInt8.ofNat (v.toNat / 256 ^ k) = byte (start + k)) :
     Piece m (m.putHalf out x v h) 0 b start 4 byte := by
   subst hx
-  refine ⟨rfl, rfl, rfl, fun p => ?_, fun _ h => h.store _ _ hb (by omega)⟩
-  simp only [Mem.putHalf, Mem.stored]
+  refine ⟨by simp, by simp, by simp, fun p => ?_, fun _ h => by
+    rw [Mem.log_putHalf]; exact h.store _ _ hb (by omega)⟩
+  simp only [Mem.putHalf, Mem.now_of, Record.stored]
   split
   · rw [hv _ (by omega)]; congr 1; omega
   · rfl
@@ -226,8 +229,9 @@ theorem putByte_piece (m : Mem n c w) (out : Output c) (x v : UInt64) (h) {b sta
     (hv : UInt8.ofNat (v.toNat / 256 ^ 0) = byte start) :
     Piece m (m.putByte out x v h) 0 b start 1 byte := by
   subst hx
-  refine ⟨rfl, rfl, rfl, fun p => ?_, fun _ h => h.store _ _ hb (by omega)⟩
-  simp only [Mem.putByte, Mem.stored]
+  refine ⟨by simp, by simp, by simp, fun p => ?_, fun _ h => by
+    rw [Mem.log_putByte]; exact h.store _ _ hb (by omega)⟩
+  simp only [Mem.putByte, Mem.now_of, Record.stored]
   split
   · rw [show p = x.toNat by omega, ← hv]; simp
   · rfl
@@ -240,14 +244,15 @@ theorem copyFew_ends (out : Output c) (o distance count : UInt64) (m : Mem n c w
   have fits : (o - distance).toNat + (8 : UInt64).toNat ≤ c.toNat := by
     simp only [UInt64.reduceToNat]; omega
   have base : Repeated m (m.noteOutput (o - distance) 8 fits) distance.toNat 0 o.toNat o.toNat :=
-    ⟨⟨Nat.le_refl _, rfl, rfl, fun _ hb => hb.load _ _ (by simp only [UInt64.reduceToNat]; omega),
-      fun _ _ => rfl⟩, fun _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩
+    ⟨⟨Nat.le_of_eq (Mem.rounds_noteOutput ..), by simp, by simp, fun _ hb => by
+        rw [Mem.log_noteOutput]; exact hb.load _ _ (by simp only [UInt64.reduceToNat]; omega),
+      fun _ _ => by simp⟩, fun _ h1 h2 => absurd h2 (Nat.not_lt.mpr h1)⟩
   unfold copyFew Mem.withOutputWord
   dsimp only
-  generalize hv : (m.noteOutput (o - distance) 8 fits).outputWord out (o - distance) rfl = v
+  generalize hv : (m.noteOutput (o - distance) 8 fits).outputWord out (o - distance) (Mem.head_noteOutput ..) = v
   have byte : ∀ k, k < 8 →
       UInt8.ofNat (v.toNat / 256 ^ k) = m.now.output ((o - distance).toNat + k) :=
-    fun k hk => by rw [← hv]; exact outputWord_byte _ _ _ _ hk
+    fun k hk => by rw [← hv, outputWord_byte _ _ _ _ hk, Mem.now_noteOutput]
   generalize m.noteOutput (o - distance) 8 _ = m1 at base ⊢
   -- The bytes of the word are the ones that a piece needs.
   have at_ : ∀ {m2 : Mem n c w} {b : Nat} (a k : Nat), Repeated m m2 distance.toNat 0 o.toNat b →
@@ -299,23 +304,25 @@ theorem copyFew_ends (out : Output c) (o distance count : UInt64) (m : Mem n c w
 /-- A word that is loaded and stored. -/
 theorem word_piece (m m' : Mem n c w) (out : Output c) (src to : UInt64) (h1 h2 h3)
     {b d start : Nat} (hx : to.toNat = start) (hs : src.toNat + d = start) (hb : start ≤ b) (hsrc : src.toNat + 8 ≤ b)
-    (hm : m' = m.noteOutput src 8 h1) :
+    (hm : m' = m.noteOutput src 8 h1) {m0 : Mem n c w} (h0 : m.now = m0.now) :
     Piece m (m'.putWord out to (m'.outputWord out src h2) h3) 0 b start 8
-      fun p => m.now.output (p - d) := by
+      fun p => m0.now.output (p - d) := by
   subst hm hx
-  refine ⟨rfl, rfl, rfl, fun p => ?_, fun _ hb' => ?_⟩
-  · simp only [Mem.putWord, Mem.stored]
+  refine ⟨by simp, by simp, by simp, fun p => ?_, fun _ hb' => ?_⟩
+  · simp only [Mem.putWord, Mem.now_of, Record.stored]
     split
     · rw [outputWord_byte _ _ _ _ (by omega)]
-      show m.now.output _ = _
+      rw [Mem.now_noteOutput, h0]
       congr 1; omega
-    · rfl
-  · exact (hb'.load _ _ hsrc).store _ _ hb (by omega)
+    · exact congrFun (congrArg Memory.output (Mem.now_noteOutput ..)) p
+  · rw [Mem.log_putWord, Mem.log_noteOutput]
+    exact (hb'.load _ _ hsrc).store _ _ hb (by omega)
 
 /-- Counts a round before a store. -/
 theorem Piece.tick {m m' : Mem n c w} {b start length : Nat} {byte : Nat → UInt8}
     (h : Piece m.tick m' 0 b start length byte) : Piece m m' 1 b start length byte :=
-  ⟨by rw [h.rounds]; rfl, h.before, h.work, h.output, h.backed⟩
+  ⟨by rw [h.rounds, Mem.rounds_tick], by rw [h.before, Mem.before_tick], by rw [h.work, Mem.now_tick],
+    fun p => by rw [h.output p, Mem.now_tick], fun o hb => h.backed o (by rw [Mem.log_tick]; exact hb)⟩
 
 theorem copyFar_ends (out : Output c) (o distance count : UInt64) (m : Mem n c w) (hd hc) :
     Repeated m (copyFar out o distance count m hd hc) distance.toNat (count.toNat / 8) o.toNat
@@ -353,9 +360,9 @@ theorem copyFar_ends (out : Output c) (o distance count : UInt64) (m : Mem n c w
           simp only [UInt64.reduceToNat]; omega
         · rw [toNat_add_of_le (z := c) (by simp only [UInt64.reduceToNat]; omega)]
           simp only [UInt64.reduceToNat]; omega
-        · have p := word_piece m'.tick _ out src to (by simp only [UInt64.reduceToNat]; omega) rfl
+        · have p := word_piece m'.tick _ out src to (by simp only [UInt64.reduceToNat]; omega) (Mem.head_noteOutput ..)
             (by omega) (b := o.toNat + 8 * k) (d := distance.toNat) ho (by omega) (Nat.le_refl _)
-            (by omega) rfl
+            (by omega) rfl (m'.now_tick)
           exact (hr.piece hd.2 (Nat.le_add_right _ _) (Nat.le_add_right _ _) (Nat.le_refl _) hd.1 p.tick :)
       · rintro _ _ _ _ m' _ ⟨k, hk, _, _, hr⟩
         simp only [UInt64.toNat_zero, Nat.add_zero] at hk
@@ -375,9 +382,9 @@ theorem copyFar_ends (out : Output c) (o distance count : UInt64) (m : Mem n c w
       have e2 : (o + (count - 8) - distance).toNat =
           o.toNat + (count.toNat - 8) - distance.toNat := by rw [sub_toNat (by omega), e1]
       have p := word_piece m1 _ out (o + (count - 8) - distance) (o + (count - 8))
-        (by rw [e2]; simp only [UInt64.reduceToNat]; omega) rfl (by omega)
+        (by rw [e2]; simp only [UInt64.reduceToNat]; omega) (Mem.head_noteOutput ..) (by omega)
         (b := o.toNat + 8 * (count.toNat / 8)) (d := distance.toNat) e1 (by omega) (by omega)
-        (by omega) rfl
+        (by omega) rfl rfl
       have r := words.piece hd.2 (by omega) (by omega) (by omega) hd.1 p
       rwa [show o.toNat + (count.toNat - 8) + 8 = o.toNat + count.toNat by omega] at r
   · next h8 =>
@@ -408,14 +415,14 @@ theorem copyNear_ends (out : Output c) (o distance count : UInt64) (m : Mem n c 
     · rw [toNat_add_of_le (z := c) (by simp only [UInt64.reduceToNat]; omega)]
       simp only [UInt64.reduceToNat]; omega
     · refine hr.piece (start := o.toNat + k) (length := 1) hd.2 (Nat.le_add_right _ _)
-        (Nat.le_add_right _ _) (Nat.le_refl _) hd.1 ⟨rfl, rfl, rfl, fun p => ?_, fun _ hb => ?_⟩
-      · simp only [Mem.putByte, Mem.stored, Mem.outputByte, ← ho]
+        (Nat.le_add_right _ _) (Nat.le_refl _) hd.1 ⟨by simp, by simp, by simp, fun p => ?_, fun _ hb => ?_⟩
+      · simp only [Mem.putByte, Mem.now_of, Record.stored, Mem.outputByte, ← ho]
         split
-        · simp only [UInt8.toUInt8_toUInt64]
-          show m'.now.output _ = _
+        · simp only [UInt8.toUInt8_toUInt64, Mem.now_noteOutput, Mem.now_tick]
           congr 1; omega
-        · rfl
-      · exact (hb.load _ _ (by simp only [UInt64.reduceToNat]; omega)).store _ _ (by omega) (by omega)
+        · exact congrFun (congrArg Memory.output ((Mem.now_noteOutput ..).trans m'.now_tick)) p
+      · rw [Mem.log_putByte, Mem.log_noteOutput, Mem.log_tick]
+        exact (hb.load _ _ (by simp only [UInt64.reduceToNat]; omega)).store _ _ (by omega) (by omega)
   · rintro _ _ _ _ m' _ ⟨k, hk, _, _, hr⟩
     simp only [UInt64.toNat_zero, Nat.add_zero] at hk
     exact hk ▸ hr
@@ -565,11 +572,11 @@ variable {n c w : UInt64} {α : Type} {b : Memory} {Q : α → Prop} {m : Mem n 
 
 theorem copyWords_from (hm : m.before = b) (t : Input n) (out : Output c) (count i o : UInt64) (h) :
     (copyWords t out count i o m h).before = b := by
-  refine loop_from (Q := Began b) hm h ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm h ?_ ?_ <;> unchanged
 
 theorem copyBytes_from (hm : m.before = b) (t : Input n) (out : Output c) (count i o : UInt64) (h) :
     (copyBytes t out count i o m h).before = b := by
-  refine loop_from (Q := Began b) hm h ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm h ?_ ?_ <;> unchanged
 
 theorem copyInput_from (hm : m.before = b) (t : Input n) (out : Output c) (count i o : UInt64) (h) :
     (copyInput t out count i o m h).before = b :=
@@ -585,16 +592,16 @@ theorem copyFar_from (hm : m.before = b) (out : Output c) (o distance count : UI
   split
   · dsimp only
     split
-    · refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
-    · simp only [Mem.withOutputWord, Mem.before_putWord, before_noteOutput]
-      refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+    · refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
+    · simp only [Mem.withOutputWord, Mem.before_putWord, Mem.before_noteOutput]
+      refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
   · split
     · exact hm
     · exact copyFew_from hm ..
 
 theorem copyNear_from (hm : m.before = b) (out : Output c) (o distance count : UInt64) (hd hc) :
     (copyNear out o distance count m hd hc).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
 
 theorem copyBack_from (hm : m.before = b) (out : Output c) (o distance count : UInt64) (hd hc) :
     (copyBack out o distance count m hd hc).before = b := by

@@ -15,20 +15,20 @@ namespace Codes
 variable {main aux p slots : UInt64}
 
 theorem clear_from (hm : m.before = b) (h : Room w main aux p slots) : (clear m h).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
 
 theorem tally_from (hm : m.before = b) (first count : UInt64) (h : Room w main aux p slots) (hf) :
     (tally first count m h hf).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
 
 theorem measure_from (hm : m.before = b) (h : Room w main aux p slots)
     {next : UInt64 → UInt64 → Mem n c w → α} (hq : ∀ x y m, m.before = b → Q (next x y m)) :
     Q (measure m h next) :=
-  loop_from hm _ (by intros; assumption) fun _ x y _ m _ hm => hq x y m hm
+  loop_from hm _ (by unchanged) fun _ x y _ m _ hm => hq x y m hm
 
 theorem sort_from (hm : m.before = b) (first count : UInt64) (h : Room w main aux p slots) (hf) :
     (sort first count m h hf).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ (by intros; assumption)
+  refine loop_from (Q := Began b) hm _ ?_ (by unchanged)
   intros; follow
 
 theorem place_from (hm : m.before = b) (n' k stop : UInt64) (h : Room w main aux p slots) (hn) :
@@ -36,13 +36,13 @@ theorem place_from (hm : m.before = b) (n' k stop : UInt64) (h : Room w main aux
   unfold place
   rw [Mem.withWork_eq]
   generalize hg : m.noteWork (aux + (16 + n')) _ = m'
-  have hm' : m'.before = b := by rw [← hg]; exact hm
-  refine loop_from (Q := Began b) hm' _ ?_ (by intros; assumption)
+  have hm' : m'.before = b := by rw [← hg]; unchanged
+  refine loop_from (Q := Began b) hm' _ ?_ (by unchanged)
   intros; follow
 
 theorem double_from (hm : m.before = b) (pairs : UInt64) (h : Room w main aux p slots) (hs) :
     (double pairs m h hs).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> intros <;> assumption
+  refine loop_from (Q := Began b) hm _ ?_ ?_ <;> unchanged
 
 theorem fill_from (hm : m.before = b) (h : Room w main aux p slots) : (fill m h).before = b := by
   unfold fill
@@ -50,10 +50,10 @@ theorem fill_from (hm : m.before = b) (h : Room w main aux p slots) : (fill m h)
   rw [Mem.withWork_eq]
   generalize hg : place 1 0 _ _ h _ = m'
   have hm' : m'.before = b := by
-    rw [← hg]; exact place_from (m := ((m.setWork _ _ _).setWork _ _ _).noteWork _ _) hm ..
-  refine loop_from (Q := Began b) hm' _ ?_ (by intros; assumption)
+    rw [← hg]; exact place_from (m := ((m.setWork _ _ _).setWork _ _ _).noteWork _ _) (by unchanged) ..
+  refine loop_from (Q := Began b) hm' _ ?_ (by unchanged)
   intro left i pairs k _ m h0 hi hm
-  exact place_from (m := (double pairs m h _).noteWork _ _) (double_from hm pairs h _) ..
+  exact place_from (m := (double pairs m h _).noteWork _ _) (by back; exact double_from hm pairs h _) ..
 
 theorem build_from (hm : m.before = b) (first count : UInt64) (h : Room w main aux p slots) (hf) :
     (build first count m h hf).before = b := by
@@ -62,12 +62,12 @@ theorem build_from (hm : m.before = b) (first count : UInt64) (h : Room w main a
   intro value total m hm
   dsimp only
   split
-  · exact hm
-  · exact fill_from (sort_from hm ..) h
+  · unchanged
+  · back; exact fill_from (sort_from hm ..) h
 
 theorem readLong_from (hm : m.before = b) (bits : UInt64) (h : Room w main aux p slots) :
     (readLong bits m h).before = b := by
-  refine loop_from (Q := Began b) hm _ ?_ (by intros; assumption)
+  refine loop_from (Q := Began b) hm _ ?_ (by unchanged)
   intros; follow
 
 theorem read_from (hm : m.before = b) (mask bits : UInt64) (h : Room w main aux p slots) (hk)
@@ -76,8 +76,8 @@ theorem read_from (hm : m.before = b) (mask bits : UInt64) (h : Room w main aux 
   unfold read
   rw [Mem.withWork_eq]
   split
-  · exact hq _ _ hm
-  · exact hq _ _ (readLong_from (m := m.noteWork _ _) hm bits h)
+  · exact hq _ _ (by unchanged)
+  · exact hq _ _ (by back; exact readLong_from (m := m.noteWork _ _) (by unchanged) bits h)
 
 theorem buildBlock_from {m : Mem n c size} (hm : m.before = b) (count count' : UInt64)
     {next : UInt64 → Mem n c size → α} (hq : ∀ x m, m.before = b → Q (next x m)) :
@@ -87,17 +87,17 @@ theorem buildBlock_from {m : Mem n c size} (hm : m.before = b) (count count' : U
   repeat' split
   all_goals refine hq _ _ ?_
   all_goals first
-    | exact hm
-    | exact build_from (m := m.noteWork _ _) hm ..
-    | exact build_from (m := (build _ _ (m.noteWork _ _) _ _).noteWork _ _)
-        (build_from (m := m.noteWork _ _) hm ..) ..
+    | unchanged
+    | (back; exact build_from (m := m.noteWork _ _) (by unchanged) ..)
+    | (back; exact build_from (m := (build _ _ (m.noteWork _ _) _ _).noteWork _ _)
+        (by back; exact build_from (m := m.noteWork _ _) (by unchanged) ..) ..)
 
 theorem buildLengths_from {m : Mem n c size} (hm : m.before = b)
     {next : UInt64 → Mem n c size → α} (hq : ∀ x m, m.before = b → Q (next x m)) :
     Q (buildLengths m next) := by
   unfold buildLengths
   rw [Mem.withWork_eq]
-  split <;> exact hq _ _ (build_from hm ..)
+  split <;> exact hq _ _ (by back; exact build_from hm ..)
 
 end Codes
 

@@ -276,13 +276,15 @@ def Reads (m m' : Mem n 0 0) (k : Nat) : Prop :=
 /-- A round that loads something. -/
 theorem Reads.load {m m' : Mem n 0 0} {k : Nat} (h : Reads m m' k) (i size : UInt64) (hi) :
     Reads m (m'.noteInput i size hi) k :=
-  ⟨h.1, h.2.1, fun ho a ha => by
+  ⟨by rw [Mem.now_noteInput, h.1], by rw [Mem.rounds_noteInput, h.2.1], fun ho a ha => by
+    rw [Mem.log_noteInput] at ha
     rcases ha with _ | ⟨_, ha⟩
     · rfl
     · exact h.2.2 ho a ha⟩
 
 theorem Reads.tick {m m' : Mem n 0 0} {k : Nat} (h : Reads m m' k) : Reads m m'.tick (k + 1) :=
-  ⟨h.1, by show m'.rounds + 1 = _; have := h.2.1; omega, h.2.2⟩
+  ⟨by rw [Mem.now_tick, h.1], by rw [Mem.rounds_tick, h.2.1, Nat.add_assoc], by
+    rw [Mem.log_tick]; exact h.2.2⟩
 
 /-- The state after the first `i` bytes. -/
 noncomputable def after (t : Input n) (crc : UInt32) (i : Nat) : UInt32 := (t.bytes.take i).foldl crcByte crc
@@ -456,15 +458,14 @@ theorem crc32_keeps : Crc32.Promise crc32Checksum where
     refine ⟨allAllowed_log _ e, fun a ha => ?_⟩
     obtain ⟨_, _, _, _, loads⟩ := (update_ends (n := .ofNat input.length) ⟨input, e.symm⟩ crc
       (given _ 0 0 ⟨fun _ => 0, work⟩)).1
-    exact loads (fun _ h => by cases h) a (List.mem_reverse.mp ha)
+    exact loads (fun _ h => by rw [log_given] at h; cases h) a (List.mem_reverse.mp ha)
   prepare_bounded _ := Nat.zero_le _
   update_bounded work crc input h := by
     have e : (UInt64.ofNat input.length).toNat = input.length :=
       UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))
     obtain ⟨k, hk, _, hr, _⟩ := (update_ends (n := .ofNat input.length) ⟨input, e.symm⟩ crc
       (given _ 0 0 ⟨fun _ => 0, work⟩)).1
-    simp only [crc32Checksum, dite_eq_left h, hr]
-    show 0 + k ≤ _
+    simp only [crc32Checksum, dite_eq_left h, hr, rounds_given]
     omega
 
 end LeanGz

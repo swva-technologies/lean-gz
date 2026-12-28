@@ -75,7 +75,7 @@ theorem clear_ends (m : Mem n c w) (h : Room w main aux p slots) :
     · rw [Mem.work_setWork, ha]
       split
       · rfl
-      · exact hz j (by omega)
+      · plain; exact hz j (by omega)
   · rintro i _ _ _ m' _ ⟨hi, hs, hz⟩
     have : i.toNat = 16 := by simpa using hi
     rw [this] at hs hz
@@ -116,8 +116,10 @@ theorem tally_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p
       have here : aux.toNat + 32 ≤ (aux + (32 + lengthOf (m'.now.work (first + i).toNat))).toNat ∧
           (aux + (32 + lengthOf (m'.now.work (first + i).toNat))).toNat < aux.toNat + 48 := by
         rw [ha]; omega
-      exact ((hs.tick.note _ _).note _ _).set _ _ _ here
+      exact ((hs.tick.note _ _).note _ _).set _ _ _ (by plain; exact here)
     · rw [hn, take_succ_count j (by omega), ← hc j hj]
+      rw [Mem.work_setWork]
+      plain
       show (if aux.toNat + 32 + j = (aux + (32 + lengthOf (m'.now.work (first + i).toNat))).toNat
         then m'.now.work (aux + (32 + lengthOf (m'.now.work (first + i).toNat))).toNat + 1
         else m'.now.work (aux.toNat + 32 + j)).toNat = _
@@ -225,18 +227,20 @@ theorem measure_ends {α : Type} (lengths : List Nat) (hs : lengths.length < 2 ^
     have s16 : (16 - i).toNat = 16 - i.toNat :=
       UInt64.toNat_sub_of_le 16 i (by simp only [UInt64.le_iff_toNat_le, UInt64.reduceToNat]; omega)
     refine ⟨by omega, by omega, ?_, ?_, fun k k1 k2 => ?_, fun j j1 j2 => ?_, ?_⟩
-    · show (2 * (value + m'.now.work (aux + (32 + i)).toNat)).toNat = _
+    · plain
+      show (2 * (value + m'.now.work (aux + (32 + i)).toNat)).toNat = _
       rw [UInt64.toNat_mul, sum, hn, firstWord]
       exact Nat.mod_eq_of_lt (by simp only [UInt64.reduceToNat]; omega)
-    · show (place + m'.now.work (aux + (32 + i)).toNat).toNat = _
+    · plain
+      show (place + m'.now.work (aux + (32 + i)).toNat).toNat = _
       rw [UInt64.toNat_add, hp, hk, hn, placeOf, Nat.mod_eq_of_lt]
       rw [placeOf] at small; omega
-    · simp only [Mem.work_setWork, a32, a16, a0]
+    · simp only [Mem.work_setWork, Mem.workWord_eq, Mem.now_noteWork, Mem.now_tick, a32, a16, a0]
       by_cases hki : k = i.toNat
       · subst hki
         refine ⟨?_, ?_, ?_⟩
         · rw [ite_eq_left rfl]
-          show ((value + m'.now.work (aux + (32 + i)).toNat) <<< (16 - i)).toNat = _
+          rw [← a32]
           rw [UInt64.toNat_shiftLeft, s16, sum, Nat.mod_eq_of_lt (show 16 - i.toNat < 64 by omega),
             Nat.shiftLeft_eq]
           exact Nat.mod_eq_of_lt (by omega)
@@ -246,7 +250,7 @@ theorem measure_ends {α : Type} (lengths : List Nat) (hs : lengths.length < 2 ^
           ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega),
           ite_eq_right (by omega)]
         exact hd k k1 (by omega)
-    · simp only [Mem.work_setWork, a32, a16, a0]
+    · simp only [Mem.work_setWork, Mem.workWord_eq, Mem.now_noteWork, Mem.now_tick, a32, a16, a0]
       rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
       exact hr j (by omega) j2
     · refine Step.cast ((((hst.tick.note _ _).set _ _ _ ?_).set _ _ _ ?_).set _ _ _ ?_) (by omega)
@@ -360,8 +364,9 @@ theorem sort_ends (first count : UInt64) (m : Mem n c w) (h : Room w main aux p 
     · simp only [hz, ↓reduceIte]
       have hz' : lengths.getD i.toNat 0 = 0 := by rw [← hx, hz]; rfl
       refine ⟨by omega, hsucc ▸ hst.tick.note _ _, fun k k1 k2 => ?_, fun s hs' hs0 => ?_⟩
-      · rw [hsucc, step k, ite_eq_right (by omega)]; exact hn k k1 k2
-      · refine hd s ?_ hs0
+      · rw [hsucc, step k, ite_eq_right (by omega)]; plain; exact hn k k1 k2
+      · plain
+        refine hd s ?_ hs0
         have : s ≠ i.toNat := fun e => hs0 (e ▸ hz')
         omega
     · simp only [hz, ↓reduceIte]
@@ -500,7 +505,7 @@ theorem place_ends {lengths : List Nat} (n' k stop : UInt64) (m : Mem n c w)
     (fun m' => Step m m' (countOf lengths n'.toNat)
         (fun j => main.toNat ≤ j ∧ j < main.toNat + 2 ^ n'.toNat) ∧
       Table m'.now.work main.toNat lengths n'.toNat stop.toNat) ?_ ?_ _
-    ⟨by omega, Nat.le_refl _, ?_, by rw [Nat.sub_self]; exact Step.refl.note _ _, ht⟩
+    ⟨by omega, Nat.le_refl _, ?_, by rw [Nat.sub_self]; exact Step.refl.note _ _, by plain; exact ht⟩
   · rintro left i value _ _ m' h0 _ ⟨hi, hki, hv, hst, htab⟩
     have e := toNat_pred h0
     have hsucc : (i + 1).toNat = i.toNat + 1 := toNat_add_of_le (z := stop) (by
@@ -688,7 +693,7 @@ theorem fill_ends {lengths : List Nat} (m : Mem n c w) (h : Room w main aux p sl
     rw [a33]; exact k3 1 (by decide) (by decide)
   have p1 := place_ends (lengths := lengths) 1 0 (m0.now.work (aux + 33).toNat)
     (m0.noteWork (aux + 33) (h.lt (by simp only [UInt64.reduceToNat]; omega))) h hleast hl hu hlen
-    (Nat.le_refl _) rfl hstop k1 k2 t0
+    (Nat.le_refl _) rfl hstop (by plain; exact k1) (by plain; exact k2) (by plain; exact t0)
   obtain ⟨st1, tb1⟩ := p1
   rw [hstop] at tb1
   have st1 := (s0.note (aux + 33) (h.lt (by simp only [UInt64.reduceToNat]; omega))).trans
@@ -720,13 +725,13 @@ theorem fill_ends {lengths : List Nat} (m : Mem n c w) (h : Room w main aux p sl
       rw [a32]; exact k3 _ (by omega) (by omega)
     have htab' : Table m1.now.work main.toNat lengths i.toNat (placeOf lengths i.toNat) := by
       have := Table.double (work' := m1.now.work) (k := i.toNat - 1)
-        (by rw [Nat.sub_add_cancel (by omega)]; exact htab)
+        (by rw [Nat.sub_add_cancel (by omega)]; plain; exact htab)
         (fun j hj => dst.same _ (by omega)) (fun j hj => by
           rw [← hpairs]; exact dcopy j (by omega))
       rwa [Nat.sub_add_cancel (by omega)] at this
     obtain ⟨pst, ptab⟩ := place_ends (lengths := lengths) i k (m1.now.work (aux + (32 + i)).toNat)
       (m1.noteWork (aux + (32 + i)) (by rw [a32]; omega)) h (by omega) hl hu hlen (by omega) hk hstop
-      k1 k2 (by rw [hk]; exact htab')
+      (by plain; exact k1) (by plain; exact k2) (by rw [hk]; plain; exact htab')
     have pst' := (dst'.note (aux + (32 + i)) (by rw [a32]; omega)).trans
       (pst.mono fun j hj => ⟨hj.1, by omega⟩)
     refine ⟨by omega, by omega, ?_, by rw [hisucc]; exact hstop, ?_, ?_⟩

@@ -89,70 +89,160 @@ namespace Core
 
 /-- The memory that a call is given. -/
 noncomputable def given (n c w : UInt64) (before : Memory) : Mem n c w :=
-  ⟨before, before, [], 0, fun _ h => (by cases h),
+  .of ⟨#[], rfl⟩ ⟨before, before, [], 0, fun _ h => (by cases h),
     fun _ h => absurd rfl h, fun _ h => absurd rfl h⟩
 
 namespace Mem
 
 variable {n c w : UInt64} (m : Mem n c w)
 
+@[simp] theorem before_of (place : Place) (r : Record n c w) : (of place r).before = r.before := by
+  rw [before, record_of]
+
+@[simp] theorem now_of (place : Place) (r : Record n c w) : (of place r).now = r.now := by
+  rw [now, record_of]
+
+@[simp] theorem log_of (place : Place) (r : Record n c w) : (of place r).log = r.log := by
+  rw [log, record_of]
+
+@[simp] theorem rounds_of (place : Place) (r : Record n c w) : (of place r).rounds = r.rounds := by
+  rw [rounds, record_of]
+
+/-- Everything on the list keeps to its region. -/
+theorem inside : ∀ a ∈ m.log, a.Inside n.toNat c.toNat w.toNat := m.record.inside
+
+/-- What changed is on the list. -/
+theorem honest : Honest m.before m.now m.log := m.record.honest
+
+/-- The place makes no difference in the model. -/
+theorem of_place (place place' : Place) (r : Record n c w) : of place r = of place' r := by
+  obtain ⟨_, rfl⟩ := place
+  obtain ⟨_, rfl⟩ := place'
+  rfl
+
+@[simp] theorem log_noteInput (i k : UInt64) (h : i.toNat + k.toNat ≤ n.toNat) :
+    (m.noteInput i k h).log = ⟨.input, false, i.toNat, k.toNat⟩ :: m.log := log_of ..
+
+@[simp] theorem log_noteOutput (i k : UInt64) (h : i.toNat + k.toNat ≤ c.toNat) :
+    (m.noteOutput i k h).log = ⟨.output, false, i.toNat, k.toNat⟩ :: m.log := log_of ..
+
+@[simp] theorem log_noteWork (i : UInt64) (h : i.toNat < w.toNat) :
+    (m.noteWork i h).log = ⟨.work, false, 8 * i.toNat, 8⟩ :: m.log := log_of ..
+
+@[simp] theorem log_tick : m.tick.log = m.log := log_of ..
+
+@[simp] theorem log_putByte (o : Output c) (i v : UInt64) (h : i.toNat + 1 ≤ c.toNat) :
+    (m.putByte o i v h).log = ⟨.output, true, i.toNat, 1⟩ :: m.log := log_of ..
+
+@[simp] theorem log_putHalf (o : Output c) (i v : UInt64) (h : i.toNat + 4 ≤ c.toNat) :
+    (m.putHalf o i v h).log = ⟨.output, true, i.toNat, 4⟩ :: m.log := log_of ..
+
+@[simp] theorem log_putWord (o : Output c) (i v : UInt64) (h : i.toNat + 8 ≤ c.toNat) :
+    (m.putWord o i v h).log = ⟨.output, true, i.toNat, 8⟩ :: m.log := log_of ..
+
+@[simp] theorem log_setWork (i v : UInt64) (h : i.toNat < w.toNat) :
+    (m.setWork i v h).log = ⟨.work, true, 8 * i.toNat, 8⟩ :: m.log := log_of ..
+
 @[simp] theorem now_noteInput (i k : UInt64) (h : i.toNat + k.toNat ≤ n.toNat) :
-    (m.noteInput i k h).now = m.now := rfl
+    (m.noteInput i k h).now = m.now := now_of ..
 
 @[simp] theorem before_noteInput (i k : UInt64) (h : i.toNat + k.toNat ≤ n.toNat) :
-    (m.noteInput i k h).before = m.before := rfl
+    (m.noteInput i k h).before = m.before := before_of ..
 
 @[simp] theorem rounds_noteInput (i k : UInt64) (h : i.toNat + k.toNat ≤ n.toNat) :
-    (m.noteInput i k h).rounds = m.rounds := rfl
+    (m.noteInput i k h).rounds = m.rounds := rounds_of ..
+
+@[simp] theorem now_noteOutput (i k : UInt64) (h : i.toNat + k.toNat ≤ c.toNat) :
+    (m.noteOutput i k h).now = m.now := now_of ..
+
+@[simp] theorem before_noteOutput (i k : UInt64) (h : i.toNat + k.toNat ≤ c.toNat) :
+    (m.noteOutput i k h).before = m.before := before_of ..
+
+@[simp] theorem rounds_noteOutput (i k : UInt64) (h : i.toNat + k.toNat ≤ c.toNat) :
+    (m.noteOutput i k h).rounds = m.rounds := rounds_of ..
 
 @[simp] theorem now_noteWork (i : UInt64) (h : i.toNat < w.toNat) :
-    (m.noteWork i h).now = m.now := rfl
+    (m.noteWork i h).now = m.now := now_of ..
 
 @[simp] theorem before_noteWork (i : UInt64) (h : i.toNat < w.toNat) :
-    (m.noteWork i h).before = m.before := rfl
+    (m.noteWork i h).before = m.before := before_of ..
 
 @[simp] theorem rounds_noteWork (i : UInt64) (h : i.toNat < w.toNat) :
-    (m.noteWork i h).rounds = m.rounds := rfl
+    (m.noteWork i h).rounds = m.rounds := rounds_of ..
+
+/-- A load of the work area gives what the word holds. -/
+theorem workWord_eq (i : UInt64) (h) : m.workWord i h = m.now.work i.toNat := rfl
 
 /-- A load of the work area goes on with what the word holds. -/
 theorem withWork_eq {α : Type} (i : UInt64) (h : i.toNat < w.toNat)
     (next : UInt64 → Mem n c w → α) :
-    m.withWork i h next = next (m.now.work i.toNat) (m.noteWork i h) := rfl
+    m.withWork i h next = next (m.now.work i.toNat) (m.noteWork i h) := by
+  rw [← now_noteWork m i h]; rfl
 
-@[simp] theorem now_tick : m.tick.now = m.now := rfl
+@[simp] theorem now_tick : m.tick.now = m.now := now_of ..
 
-@[simp] theorem before_tick : m.tick.before = m.before := rfl
+@[simp] theorem before_tick : m.tick.before = m.before := before_of ..
 
-@[simp] theorem rounds_tick : m.tick.rounds = m.rounds + 1 := rfl
+@[simp] theorem rounds_tick : m.tick.rounds = m.rounds + 1 := rounds_of ..
 
 @[simp] theorem work_putByte (o : Output c) (i v : UInt64) (h : i.toNat + 1 ≤ c.toNat) :
-    (m.putByte o i v h).now.work = m.now.work := rfl
+    (m.putByte o i v h).now.work = m.now.work := by
+  simp only [putByte, now_of]; rfl
+
+@[simp] theorem work_putHalf (o : Output c) (i v : UInt64) (h : i.toNat + 4 ≤ c.toNat) :
+    (m.putHalf o i v h).now.work = m.now.work := by
+  simp only [putHalf, now_of]; rfl
+
+@[simp] theorem work_putWord (o : Output c) (i v : UInt64) (h : i.toNat + 8 ≤ c.toNat) :
+    (m.putWord o i v h).now.work = m.now.work := by
+  simp only [putWord, now_of]; rfl
 
 @[simp] theorem before_putByte (o : Output c) (i v : UInt64) (h : i.toNat + 1 ≤ c.toNat) :
-    (m.putByte o i v h).before = m.before := rfl
+    (m.putByte o i v h).before = m.before := before_of ..
 
 @[simp] theorem rounds_putByte (o : Output c) (i v : UInt64) (h : i.toNat + 1 ≤ c.toNat) :
-    (m.putByte o i v h).rounds = m.rounds := rfl
+    (m.putByte o i v h).rounds = m.rounds := rounds_of ..
+
+@[simp] theorem before_putHalf (o : Output c) (i v : UInt64) (h : i.toNat + 4 ≤ c.toNat) :
+    (m.putHalf o i v h).before = m.before := before_of ..
+
+@[simp] theorem rounds_putHalf (o : Output c) (i v : UInt64) (h : i.toNat + 4 ≤ c.toNat) :
+    (m.putHalf o i v h).rounds = m.rounds := rounds_of ..
 
 @[simp] theorem before_putWord (o : Output c) (i v : UInt64) (h : i.toNat + 8 ≤ c.toNat) :
-    (m.putWord o i v h).before = m.before := rfl
+    (m.putWord o i v h).before = m.before := before_of ..
 
 @[simp] theorem rounds_putWord (o : Output c) (i v : UInt64) (h : i.toNat + 8 ≤ c.toNat) :
-    (m.putWord o i v h).rounds = m.rounds := rfl
+    (m.putWord o i v h).rounds = m.rounds := rounds_of ..
 
 @[simp] theorem output_setWork (i v : UInt64) (h : i.toNat < w.toNat) :
-    (m.setWork i v h).now.output = m.now.output := rfl
+    (m.setWork i v h).now.output = m.now.output := by
+  simp only [setWork, now_of]; rfl
 
 @[simp] theorem work_setWork (i v : UInt64) (h : i.toNat < w.toNat) (j : Nat) :
-    (m.setWork i v h).now.work j = if j = i.toNat then v else m.now.work j := rfl
+    (m.setWork i v h).now.work j = if j = i.toNat then v else m.now.work j := congrFun (congrArg Memory.work (now_of ..)) j
 
 @[simp] theorem before_setWork (i v : UInt64) (h : i.toNat < w.toNat) :
-    (m.setWork i v h).before = m.before := rfl
+    (m.setWork i v h).before = m.before := before_of ..
 
 @[simp] theorem rounds_setWork (i v : UInt64) (h : i.toNat < w.toNat) :
-    (m.setWork i v h).rounds = m.rounds := rfl
+    (m.setWork i v h).rounds = m.rounds := rounds_of ..
 
 end Mem
+
+section
+
+variable (n c w : UInt64) (before : Memory)
+
+@[simp] theorem before_given : (given n c w before).before = before := Mem.before_of ..
+
+@[simp] theorem now_given : (given n c w before).now = before := Mem.now_of ..
+
+@[simp] theorem log_given : (given n c w before).log = [] := Mem.log_of ..
+
+@[simp] theorem rounds_given : (given n c w before).rounds = 0 := Mem.rounds_of ..
+
+end
 
 /-- Byte `k` of a number of several bytes. -/
 theorem littleEndian_byte (l : List UInt8) (k : Nat) :
@@ -181,27 +271,29 @@ theorem littleEndian_lt (l : List UInt8) : littleEndian l < 256 ^ l.length := by
     omega
 
 /-- The byte that a byte's load and store leave. -/
-theorem putByte_inputByte {n c w : UInt64} (m m' : Mem n c w) (t : Input n) (out : Output c)
+theorem putByte_inputByte {n c w : UInt64} {m0 : Mem n c w} (m m' : Mem n c w) (t : Input n) (out : Output c)
     (i o : UInt64) {a b : Nat} (hi : i.toNat = a)
-    (ho : o.toNat = b) (h h') (p : Nat) :
+    (ho : o.toNat = b) (h h') (same : m.now = m0.now) (p : Nat) :
     (m.putByte out o (m'.inputByte t i h) h').now.output p =
       if b ≤ p ∧ p < b + 1 then t.bytes.getD (a + (p - b)) 0
-      else m.now.output p := by
+      else m0.now.output p := by
   subst hi ho
-  simp only [Mem.putByte, Mem.stored, Mem.inputByte]
+  rw [← same]
+  simp only [Mem.putByte, Mem.now_of, Record.stored, Mem.inputByte]
   split
   · rw [show i.toNat + (p - o.toNat) = i.toNat by omega]; simp
   · rfl
 
 /-- The bytes that a word's load and store leave. -/
-theorem putWord_inputWord {n c w : UInt64} (m m' : Mem n c w) (t : Input n) (out : Output c)
+theorem putWord_inputWord {n c w : UInt64} {m0 : Mem n c w} (m m' : Mem n c w) (t : Input n) (out : Output c)
     (i o : UInt64) {a b : Nat} (hi : i.toNat = a)
-    (ho : o.toNat = b) (h h') (p : Nat) :
+    (ho : o.toNat = b) (h h') (same : m.now = m0.now) (p : Nat) :
     (m.putWord out o (m'.inputWord t i h) h').now.output p =
       if b ≤ p ∧ p < b + 8 then t.bytes.getD (a + (p - b)) 0
-      else m.now.output p := by
+      else m0.now.output p := by
   subst hi ho
-  simp only [Mem.putWord, Mem.stored, Mem.inputWord]
+  rw [← same]
+  simp only [Mem.putWord, Mem.now_of, Record.stored, Mem.inputWord]
   split
   · have small : littleEndian ((t.bytes.drop i.toNat).take 8) < 2 ^ 64 :=
       Nat.lt_of_lt_of_le (littleEndian_lt _) (Nat.le_trans
@@ -211,6 +303,11 @@ theorem putWord_inputWord {n c w : UInt64} (m m' : Mem n c w) (t : Input n) (out
     simp only [List.getD_eq_getElem?_getD]
     rw [List.getElem?_take_of_lt (by omega), List.getElem?_drop]
   · rfl
+
+/-- Says what memory holds without the loads and counted rounds on the way. -/
+macro "plain" place:(Lean.Parser.Tactic.location)? : tactic => `(tactic|
+  simp only [Mem.now_tick, Mem.now_noteWork, Mem.now_noteInput, Mem.now_noteOutput,
+    Mem.workWord_eq] $[$place]?)
 
 /-- How to prove something of a loop. `P` holds before each round, and `Q` of its result. -/
 theorem loop_rule {n c w : UInt64} {α : Type} {known : Known}
@@ -296,20 +393,31 @@ theorem trans (h : Step m m' k s) (h' : Step m' m'' k' s) : Step m m'' (k + k') 
     fun _ _ hb => h'.backed _ _ (h.backed _ _ hb)⟩
 
 theorem tick (h : Step m m' k s) : Step m m'.tick (k + 1) s :=
-  ⟨by rw [Mem.rounds_tick, h.rounds, Nat.add_assoc], h.before, h.output, h.same, h.backed⟩
+  ⟨by rw [Mem.rounds_tick, h.rounds, Nat.add_assoc], by rw [Mem.before_tick, h.before],
+    by rw [Mem.now_tick, h.output], fun j hj => by rw [Mem.now_tick, h.same j hj],
+    fun _ _ hb => by rw [Mem.log_tick]; exact h.backed _ _ hb⟩
 
 theorem note (h : Step m m' k s) (i : UInt64) (hi) : Step m (m'.noteWork i hi) k s :=
-  ⟨h.rounds, h.before, h.output, h.same, fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
+  ⟨by rw [Mem.rounds_noteWork, h.rounds], by rw [Mem.before_noteWork, h.before],
+    by rw [Mem.now_noteWork, h.output], fun j hj => by rw [Mem.now_noteWork, h.same j hj],
+    fun _ _ hb => by rw [Mem.log_noteWork]; exact (h.backed _ _ hb).other _ (by simp)⟩
+
+/-- A load of the work area before the rest makes no difference. -/
+theorem after_note {i : UInt64} {hi} (h : Step (m.noteWork i hi) m' k s) : Step m m' k s := by
+  simpa only [Nat.zero_add] using (refl.note i hi).trans h
 
 theorem input (h : Step m m' k s) (i length : UInt64) (hi) :
     Step m (m'.noteInput i length hi) k s :=
-  ⟨h.rounds, h.before, h.output, h.same, fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
+  ⟨by rw [Mem.rounds_noteInput, h.rounds], by rw [Mem.before_noteInput, h.before],
+    by rw [Mem.now_noteInput, h.output], fun j hj => by rw [Mem.now_noteInput, h.same j hj],
+    fun _ _ hb => by rw [Mem.log_noteInput]; exact (h.backed _ _ hb).other _ (by simp)⟩
 
 theorem set (h : Step m m' k s) (i v : UInt64) (hi) (hs : s i.toNat) :
     Step m (m'.setWork i v hi) k s :=
-  ⟨h.rounds, h.before, h.output, fun j hj => by
+  ⟨by rw [Mem.rounds_setWork, h.rounds], by rw [Mem.before_setWork, h.before],
+    by rw [Mem.output_setWork, h.output], fun j hj => by
     rw [Mem.work_setWork, ite_eq_right fun e => hj (by rw [e]; exact hs)]; exact h.same j hj,
-    fun _ _ hb => (h.backed _ _ hb).other _ (by simp)⟩
+    fun _ _ hb => by rw [Mem.log_setWork]; exact (h.backed _ _ hb).other _ (by simp)⟩
 
 theorem cast (h : Step m m' k s) (e : k = k') : Step m m' k' s := e ▸ h
 
@@ -418,41 +526,65 @@ noncomputable def outputFrom (m : Mem n c w) (start size : UInt64) : Input size 
 noncomputable def seen (m : Mem n c w) (base : UInt64) : Memory :=
   ⟨m.now.output, fun j => m.now.work (base.toNat + j)⟩
 
+/-- The memory once another core gave back `r`. -/
+noncomputable def returned (m : Mem n c w) (source : Region) (start base : Nat) (r : Mem n' c' w')
+    (hs : source = .input ∧ start + n'.toNat ≤ n.toNat ∨
+      source = .output ∧ start + n'.toNat ≤ c.toNat)
+    (hc : c'.toNat ≤ c.toNat) (hw : base + w'.toNat ≤ w.toNat) : Mem n c w :=
+  of m.place (m.record.returned source start base r.record hs hc hw)
+
+/-- A core that is lent memory finds what a call of its own would. -/
+theorem lent_eq (m : Mem n c w) (base n' c' w' : UInt64) :
+    of m.place (m.record.lent base.toNat n' c' w') = given n' c' w' (m.seen base) :=
+  of_place ..
+
 theorem lendInput_eq (m : Mem n c w) (t : Input n) (start size c' base w' : UInt64) (hn hc hw)
     (run : Input size → Mem size c' w' → Mem size c' w') :
     m.lendInput t start size c' base w' hn hc hw run =
       m.returned .input start.toNat base.toNat
-        (run (inputFrom t start size hn) (given size c' w' (m.seen base))) (.inl ⟨rfl, hn⟩) hc hw := rfl
+        (run (inputFrom t start size hn) (given size c' w' (m.seen base))) (.inl ⟨rfl, hn⟩) hc hw := by
+  rw [← lent_eq]; rfl
 
 theorem askInput_eq {α : Type} (m : Mem n c w) (t : Input n) (start size base w' : UInt64) (hn hw)
     (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) :
     m.askInput t start size base w' hn hw run next =
       let r := run (inputFrom t start size hn) (given size 0 w' (m.seen base))
       next r.value (m.returned .input start.toNat base.toNat r.mem (.inl ⟨rfl, hn⟩)
-        (Nat.zero_le _) hw) := rfl
+        (Nat.zero_le _) hw) := by
+  rw [← lent_eq]; rfl
 
 theorem askOutput_eq {α : Type} (m : Mem n c w) (o : Output c) (start size base w' : UInt64) (hn hw)
     (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) :
     m.askOutput o start size base w' hn hw run next =
       let r := run (m.outputFrom start size) (given size 0 w' (m.seen base))
       next r.value (m.returned .output start.toNat base.toNat r.mem (.inr ⟨rfl, hn⟩)
-        (Nat.zero_le _) hw) := rfl
+        (Nat.zero_le _) hw) := by
+  have e : m.outputFrom start size =
+      (of m.place (m.record.lent base.toNat size 0 w')).outputFrom start size := by
+    simp only [outputFrom, now_of]; rfl
+  rw [← lent_eq, e]; rfl
 
 section
 
 variable (m : Mem n c w) (source : Region) (start : Nat) {base : Nat} (r : Mem n' c' w') (hs hc hw)
 
-theorem rounds_returned :
-    (m.returned source start base r hs hc hw).rounds = m.rounds + r.rounds := rfl
+theorem now_returned : (m.returned source start base r hs hc hw).now =
+    (m.record.returned source start base r.record hs hc hw).now := now_of ..
 
-theorem before_returned : (m.returned source start base r hs hc hw).before = m.before := rfl
+theorem rounds_returned :
+    (m.returned source start base r hs hc hw).rounds = m.rounds + r.rounds :=
+  rounds_of ..
+
+theorem before_returned : (m.returned source start base r hs hc hw).before = m.before :=
+  before_of ..
 
 theorem log_returned : (m.returned source start base r hs hc hw).log =
-    r.log.map (·.placed source start base) ++ m.log := rfl
+    r.log.map (·.placed source start base) ++ m.log := log_of ..
 
 /-- The words that were not lent. -/
 theorem work_returned_other {j : Nat} (hj : j < base ∨ base + w'.toNat ≤ j) :
     (m.returned source start base r hs hc hw).now.work j = m.now.work j := by
+  rw [now_returned]
   refine ite_eq_right ?_
   rintro ⟨h1, ⟨region, store, first, length⟩, ha, rfl, _, p, ⟨h2, h3⟩, h4⟩
   have := r.inside _ ha
@@ -463,9 +595,9 @@ theorem work_returned_other {j : Nat} (hj : j < base ∨ base + w'.toNat ≤ j) 
 theorem work_returned {b : UInt64} (hb : r.before = m.seen b) (e : b.toNat = base) (j : Nat) :
     (m.returned source start base r hs hc hw).now.work (base + j) = r.now.work j := by
   subst e
-  simp only [returned]
+  simp only [now_returned, Record.returned]
   split
-  · rw [show b.toNat + j - b.toNat = j by omega]
+  · rw [show b.toNat + j - b.toNat = j by omega]; rfl
   · next h =>
     refine Classical.byContradiction fun hne => h ⟨Nat.le_add_right _ _, ?_⟩
     rw [show b.toNat + j - b.toNat = j by omega]
@@ -475,16 +607,16 @@ theorem work_returned {b : UInt64} (hb : r.before = m.seen b) (e : b.toNat = bas
 /-- All of them, if the core changed nothing. -/
 theorem work_returned_same {b : UInt64} {hw : b.toNat + w'.toNat ≤ w.toNat} (same : r.now = m.seen b)
     (j : Nat) : (m.returned source start b.toNat r hs hc hw).now.work j = m.now.work j := by
-  simp only [returned]
+  simp only [now_returned, Record.returned]
   split
-  · next h => rw [same]; show m.now.work (b.toNat + (j - b.toNat)) = _; rw [Nat.add_sub_cancel' h.1]
+  · next h => rw [show r.record.now = m.seen b from same]; show m.now.work (b.toNat + (j - b.toNat)) = _; rw [Nat.add_sub_cancel' h.1]
   · rfl
 
 /-- The output. -/
 theorem output_returned {b : UInt64} (hb : r.before = m.seen b) :
     (m.returned source start base r hs hc hw).now.output = r.now.output := by
   funext p
-  simp only [returned]
+  simp only [now_returned, Record.returned]
   split
   · rfl
   · next h =>
@@ -495,6 +627,7 @@ theorem output_returned {b : UInt64} (hb : r.before = m.seen b) :
 theorem output_returned_none (h0 : c'.toNat = 0) :
     (m.returned source start base r hs hc hw).now.output = m.now.output := by
   funext p
+  rw [now_returned]
   refine ite_eq_right ?_
   rintro ⟨⟨region, store, first, length⟩, ha, rfl, _, h2, h3⟩
   have := r.inside _ ha
@@ -507,11 +640,11 @@ end
 theorem returned_step (m : Mem n c w) (start : Nat) {base : Nat} (r : Mem n' 0 w') (hs hc hw) :
     Codes.Step m (m.returned .input start base r hs hc hw) r.rounds
       (fun j => base ≤ j ∧ j < base + w'.toNat) where
-  rounds := rfl
-  before := rfl
+  rounds := rounds_returned ..
+  before := before_returned ..
   output := output_returned_none _ _ _ _ _ _ _ rfl
   same j hj := work_returned_other _ _ _ _ _ _ _ (by omega)
-  backed _ _ h := h.read (.inl rfl) r.inside
+  backed _ _ h := by rw [log_returned]; exact h.read (.inl rfl) r.inside
 
 /-- The same if it changed nothing. -/
 theorem returned_asked (m : Mem n c w) (start : Nat) {base : UInt64} (r : Mem n' 0 w') (hs hc hw)
@@ -548,20 +681,35 @@ theorem loop_from {known : Known}
     Q (loop known left x y d e m h round done) := by
   refine loop_rule (fun _ _ _ _ _ m => m.before = b) Q ?_ out h hm
   intro left x y d e m h0 h hm
-  have := step left x y d e m.tick h0 h hm
+  have := step left x y d e m.tick h0 h (m.before_tick.trans hm)
   revert this
   generalize round left x y d e m.tick h0 h = r
   cases r <;> exact id
 
-theorem before_noteOutput (m : Mem n c w) (i k : UInt64) (h) : (m.noteOutput i k h).before = m.before :=
-  rfl
+/-- Goes back over loads, stores and counted rounds, in a goal that some memory began as another did. -/
+macro "back" : tactic => `(tactic| (
+  repeat first
+    | refine Eq.trans (Mem.before_setWork ..) ?_
+    | refine Eq.trans (Mem.before_noteWork ..) ?_
+    | refine Eq.trans (Mem.before_noteInput ..) ?_
+    | refine Eq.trans (Mem.before_noteOutput ..) ?_
+    | refine Eq.trans (Mem.before_putByte ..) ?_
+    | refine Eq.trans (Mem.before_putHalf ..) ?_
+    | refine Eq.trans (Mem.before_putWord ..) ?_
+    | refine Eq.trans (Mem.before_tick ..) ?_
+    | refine Eq.trans (Mem.before_returned ..) ?_))
+
+/-- Ends a goal that some memory began as another did, where only loads, stores and counted rounds came
+between them. -/
+macro "unchanged" : tactic => `(tactic| (
+  intros
+  first | assumption | (back; first | assumption | exact rfl)))
 
 /-- Follows a function to its ends. -/
 macro "follow" : tactic => `(tactic| (
   try simp only [Mem.withWork_eq, Mem.withByte, Mem.withWord, Mem.withOutputByte, Mem.withOutputWord]
   repeat' first
-    | assumption
     | split
-    | (intros; assumption)))
+    | (unchanged; done)))
 
 end LeanGz.Core

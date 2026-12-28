@@ -37,10 +37,6 @@ EXPECTED = {
     "Mem_putWord": [MEMORY_BACK, "str x6, [x4, x5]"],
     "Mem_setWork": [MEMORY_BACK, "str x5, [x3, x4, lsl #3]"],
     # What only the model sees.
-    "Mem_noteInput": [MEMORY_BACK],
-    "Mem_noteOutput": [MEMORY_BACK],
-    "Mem_noteWork": [MEMORY_BACK],
-    "Mem_tick": [MEMORY_BACK],
     "Mem_after": ["mov x0, x5"],
     "Reply_after": ["mov x0, x4"],
     # A word in place of an address, and back.

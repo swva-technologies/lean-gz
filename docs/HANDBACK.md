@@ -118,9 +118,9 @@ wrong length. The Rust crates are the supported way in.
 
 | Crate | Work area | Stack, the most measured | Code |
 |---|---:|---:|---:|
-| `lean-gz` | 25,024 bytes | 752 bytes | 17,056 bytes |
-| `lean-gz-inflate` | 24,960 bytes | 656 bytes | 14,840 bytes |
-| `lean-gz-crc32` | none | 144 bytes | 1,312 bytes |
+| `lean-gz` | 25,024 bytes | 640 bytes | 17,024 bytes |
+| `lean-gz-inflate` | 24,960 bytes | 544 bytes | 14,812 bytes |
+| `lean-gz-crc32` | none | 112 bytes | 1,292 bytes |
 
 - The work area is an array of `u64` and may hold anything before the first call.
 - **The stack is measured and not proved.** The test refuses more than 1,024 bytes. Leave room above that.
@@ -166,7 +166,7 @@ in the [plan](../planning/PLAN.md#conditions-the-statements-carry).
 ## The measurements
 
 **These are counts of instructions under QEMU, not times.** On a real 10.7 MB `Image.gz` that unpacks to
-29.9 MB, the decoder takes 408,565,927 instructions, 13.7 for each byte that comes out. That is 0.81 times
+29.9 MB, the decoder takes 408,565,281 instructions, 13.7 for each byte that comes out. That is 0.81 times
 the same algorithm written directly in Rust. The budget is 1.25 times, and CI refuses more
 ([D24](DECISIONS.md#d24-the-gate-on-speed)). [`MEASUREMENTS.md`](MEASUREMENTS.md) has the rest.
 
@@ -185,7 +185,11 @@ Of the code that runs:
 - **The loads and stores in [`Memory/Impl.lean`](../lean/LeanGz/Memory/Impl.lean).** Each is one line of C
   beside a Lean definition, and nothing proves that they agree. The evidence is review, the replay, and a gate that
   compiles each one alone and compares it with the instructions that it must be (decision D29). That list is
-  written by hand. Six of them lend memory to another core (decision D21).
+  written by hand. There are 18 texts: nine loads and stores, six that lend memory to another core (decision D21),
+  and three that end a call.
+- **That a memory is its address when it runs.** Lean's compiler drops the record of loads and stores (decision D30). It
+  is part of trusting that compiler. The audit of the compiled form refuses a core that allocates, and one that makes a
+  memory of its own.
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on.
 - **The step from a C function to the model's call.** The proofs are about `LeanGz.Core.Gzip.call`,

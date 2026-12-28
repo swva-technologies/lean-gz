@@ -85,7 +85,7 @@ theorem goes_on (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63) (
   replace hw : m.now.work 3106 = o := hw
   rw [hw] at ho
   have s1 : Step m (m.noteWork writtenAt (by decide)) 0 (fun _ => False) := Step.refl.note _ _
-  have n1 : (m.noteWork writtenAt (by decide)).now = m.now := rfl
+  have n1 : (m.noteWork writtenAt (by decide)).now = m.now := by plain
   generalize m.noteWork writtenAt _ = m1 at s1 n1 ⊢
   have r1 := s1.rounds
   have hold := hold.step s1
@@ -122,17 +122,19 @@ theorem decode_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
     generalize prepare t (given n c size before) = m at s between howed ⊢
     have r := s.rounds
     have start : Holds before.output 0 (given n c size before) #[] :=
-      ⟨fun p hp => absurd hp (Nat.not_lt_zero p), fun _ _ => rfl, .nil 0⟩
+      ⟨fun p hp => absurd hp (Nat.not_lt_zero p), fun _ _ => by rw [now_given], by
+        rw [log_given]; exact .nil 0⟩
     exact goes_on t hs hs' output limit (out := #[]) (start.step s) (Nat.zero_le _) between (by
-      rw [howed, r]; show 0 + k + 2525 ≤ _; omega)
+      rw [howed, r, rounds_given]; omega)
   | false =>
     obtain ⟨out, rest, rfl, room, bytes, between, hused⟩ := h
     refine ⟨room, rest, hused, between.length.1, ?_⟩
     unfold decode
     rw [ite_eq_right (by decide)]
     exact goes_on t hs hs' output limit (m := given n c size before)
-      ⟨bytes, fun _ _ => rfl, .nil _⟩ room between (by
-        show 0 + owed _ ≤ _; unfold owed; split <;> omega)
+      ⟨by rw [now_given]; exact bytes, fun _ _ => by rw [now_given], by rw [log_given]; exact .nil _⟩ room
+      (by rw [now_given]; exact between) (by
+        rw [rounds_given]; unfold owed; split <;> omega)
 
 /-- What the caller reads in the work area after a call. -/
 noncomputable def answerOf (work : Nat → UInt64) : Answer :=
@@ -259,7 +261,7 @@ theorem inflate_keeps : Inflate.Promise inflateDecoder := by
   have h := (Core.Inflate.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
     (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.1 (by decide))).symm⟩ ⟨#[]⟩
     (given _ _ _ before)).honest
-  rw [call_before] at h
+  rw [call_before, before_given] at h
   exact ⟨fun p hp => (h.1 p hp).imp fun _ ⟨a, b⟩ => ⟨List.mem_reverse.mpr a, b⟩,
     fun i hi => (h.2 i hi).imp fun _ ⟨a, b⟩ => ⟨List.mem_reverse.mpr a, b⟩⟩
 
