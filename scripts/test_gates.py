@@ -22,6 +22,7 @@ EXAMPLES = ["lake", "build", "LeanGzAudit.Examples"]
 LAYOUT = ["lake", "build", "LeanGzAudit.Layout"]
 COMPILED = ["lake", "build", "LeanGzAudit.Compiled"]
 UNSAFE = [sys.executable, "scripts/check_unsafe.py"]
+C_TEXTS = [sys.executable, "scripts/check_memory.py"]
 KERNEL = [sys.executable, "scripts/kernel.py"]
 CORES = [sys.executable, "scripts/test_cores.py"]
 CARGO = ["cargo", "--config", "term.quiet=true"]
@@ -236,6 +237,20 @@ CASES = [
     ("a store past the end, on the target",
      replace(MEMORY, "&v, 8); #4; })", "&v, 8); ((uint8_t *)#5)[#6 + 8] = 0; #4; })"),
      CORES, "FAILED  virt"),
+    ("a load from the wrong byte", replace(MEMORY, "(uint8_t const *)#5 + #6, 8)", "(uint8_t const *)#5 + #6 + 1, 8)"),
+     C_TEXTS, "Mem_inputWord: compiles to"),
+    ("a store that reads past a variable", replace(MEMORY, "#6, &v, 4)", "#6, &v, 8)"),
+     C_TEXTS, "Mem_putHalf: not optimized, reaches memory by"),
+    ("a C text with a loop", replace(MEMORY, "((uint8_t *)#5)[#6] = (uint8_t)#7,", "({ for (volatile int k = 0; k < 3; k++) {} 0; }),"),
+     C_TEXTS, "Mem_putByte: compiles to"),
+    ("a C text that nobody has checked",
+     append(MEMORY, DOC + '@[extern c inline "#1"]\ndef LeanGz.Core.planted (x : UInt64) : UInt64 := x\n'),
+     C_TEXTS, "planted: a C text that is not on the list"),
+    ("a C text outside the cores' namespace",
+     append(MEMORY, DOC + '@[extern c inline "#1"]\ndef LeanGz.planted (x : UInt64) : UInt64 := x\n'),
+     C_TEXTS, "LeanGz_planted: a C text that is not on the list"),
+    ("a C text that is gone", replace("scripts/check_memory.py", "EXPECTED = {", 'EXPECTED = {"Mem_planted": [],'),
+     C_TEXTS, "Mem_planted: on the list, but there is no such C text"),
     ("a call that takes too much stack",
      replace(FACE_CODE, "let first = match", "core::hint::black_box(&mut [0u8; 1024]);\n        let first = match"),
      CORES, "bytes of stack is too much"),

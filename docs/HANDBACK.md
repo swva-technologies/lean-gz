@@ -183,8 +183,9 @@ Of the code that runs:
 
 - **The compilers:** Lean's, clang in Lean's toolchain, Rust's, and the linkers.
 - **The loads and stores in [`Memory/Impl.lean`](../lean/LeanGz/Memory/Impl.lean).** Each is one line of C
-  beside a Lean definition, and nothing proves that they agree. The evidence is review and the replay. Six
-  of them lend memory to another core (decision D21).
+  beside a Lean definition, and nothing proves that they agree. The evidence is review, the replay, and a gate that
+  compiles each one alone and compares it with the instructions that it must be (decision D29). That list is
+  written by hand. Six of them lend memory to another core (decision D21).
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on.
 - **The step from a C function to the model's call.** The proofs are about `LeanGz.Core.Gzip.call`,
