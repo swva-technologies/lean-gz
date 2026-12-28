@@ -54,8 +54,9 @@ EXPECTED = {
     "Mem_backOutput": ["mov x0, x5"],
 }
 
-PREFIX = "lp_LeanGz_LeanGzAudit_Alone_LeanGz_Core_"
-FUNCTION = re.compile(r"^[0-9a-f]+ <(\w+)>:$")
+# What Lean calls a function of `Alone.lean`, wherever the text that it stands for is declared.
+PREFIX = "lp_LeanGz_LeanGzAudit_Alone_"
+FUNCTION = re.compile(r"^[0-9a-f]+ <(.+)>:$")
 INSTRUCTION = re.compile(r"^\s+[0-9a-f]+:\s+(\S+)\s*(.*?)\s*(?://.*)?$")
 ACCESS = re.compile(r"^(ldr|ldur|ldrb|ldurb|str|stur|strb|sturb) ([wx])\d+, \[(\w+)")
 # What code that is not optimized does besides: it computes, and jumps to its next line.
@@ -101,7 +102,7 @@ def problems(tools, directory):
     seen = set()
     for level in ("-O2", "-O0"):
         for symbol, code in compiled(tools, level, directory).items():
-            name = symbol.removeprefix(PREFIX).removesuffix("___redArg")
+            name = symbol.removeprefix(PREFIX).removeprefix("LeanGz_Core_").removesuffix("___redArg")
             seen.add(name)
             wanted = EXPECTED.get(name)
             if wanted is None:
