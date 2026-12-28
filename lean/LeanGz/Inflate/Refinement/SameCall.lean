@@ -27,7 +27,7 @@ theorem before_answer (m : Mem n c size) (status : UInt64) : (answer m status).b
 
 theorem before_keep (m : Mem n c size) (i buf count o mode left distance : UInt64) :
     (keep m i buf count o mode left distance).before = m.before := by
-  unchanged
+  simp only [keep, keepBits, Mem.before_setWork]
 
 theorem from_stop {known : Known} {left : UInt64} (m : Mem n c size) :
     (Round.stop m : Round n c size known (Mem n c size) left).From b (Began b) = (m.before = b) := rfl

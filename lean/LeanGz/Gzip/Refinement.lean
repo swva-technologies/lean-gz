@@ -500,8 +500,8 @@ theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m
   split
   · refine body_before ?_ ..
     obtain ⟨_, s, _⟩ := header_ends (m0 := prepare m) t
-    exact s.before.trans (by unfold prepare; unchanged)
-  · exact (body_before rfl ..).trans (by unchanged)
+    exact s.before.trans (by simp only [prepare, Mem.before_setWork])
+  · exact (body_before rfl ..).trans (Mem.before_setWork ..)
 
 end
 

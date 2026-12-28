@@ -686,18 +686,30 @@ theorem loop_from {known : Known}
   generalize round left x y d e m.tick h0 h = r
   cases r <;> exact id
 
-/-- Goes back over loads, stores and counted rounds, in a goal that some memory began as another did. -/
+/-- Goes back over loads, stores and counted rounds, in a goal that some memory began as another did. It
+unfolds nothing at first, since to unfold a load and a store only to see that they differ is slow. -/
 macro "back" : tactic => `(tactic| (
   repeat first
-    | refine Eq.trans (Mem.before_setWork ..) ?_
-    | refine Eq.trans (Mem.before_noteWork ..) ?_
-    | refine Eq.trans (Mem.before_noteInput ..) ?_
-    | refine Eq.trans (Mem.before_noteOutput ..) ?_
-    | refine Eq.trans (Mem.before_putByte ..) ?_
-    | refine Eq.trans (Mem.before_putHalf ..) ?_
-    | refine Eq.trans (Mem.before_putWord ..) ?_
-    | refine Eq.trans (Mem.before_tick ..) ?_
-    | refine Eq.trans (Mem.before_returned ..) ?_))
+    | with_reducible refine Eq.trans (Mem.before_setWork ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_noteWork ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_noteInput ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_noteOutput ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_putByte ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_putHalf ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_putWord ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_tick ..) ?_
+    | with_reducible refine Eq.trans (Mem.before_returned ..) ?_
+    | (fail_if_success with_reducible assumption); (first
+        | dsimp only [Round.From, Began, Mem.withWork_eq]
+        | refine Eq.trans (Mem.before_setWork ..) ?_
+        | refine Eq.trans (Mem.before_noteWork ..) ?_
+        | refine Eq.trans (Mem.before_noteInput ..) ?_
+        | refine Eq.trans (Mem.before_noteOutput ..) ?_
+        | refine Eq.trans (Mem.before_putByte ..) ?_
+        | refine Eq.trans (Mem.before_putHalf ..) ?_
+        | refine Eq.trans (Mem.before_putWord ..) ?_
+        | refine Eq.trans (Mem.before_tick ..) ?_
+        | refine Eq.trans (Mem.before_returned ..) ?_)))
 
 /-- Ends a goal that some memory began as another did, where only loads, stores and counted rounds came
 between them. -/
