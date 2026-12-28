@@ -87,6 +87,29 @@ end Backed
 
 namespace Core
 
+theorem Input.sized {n : UInt64} (t : Input n) : t.bytes.length = n.toNat := by
+  rw [Input.bytes, List.length_map, List.length_range]
+
+@[simp] theorem Input.address_of {n : UInt64} (address : UInt64) (source : UInt64 → UInt8) :
+    (of address source : Input n).address = address := rfl
+
+/-- The input that a call is given. Its first byte is at `address`. -/
+noncomputable def handed (n address : UInt64) (bytes : List UInt8) : Input n :=
+  .of address fun a => bytes.getD (a - address).toNat 0
+
+/-- A place in memory, less the address that it is counted from. -/
+theorem place_sub (address : UInt64) {k : Nat} (h : k < 2 ^ 64) :
+    (address + .ofNat k - address).toNat = k := by
+  rw [show address + .ofNat k - address = .ofNat k by
+    rw [UInt64.add_comm, UInt64.add_sub_cancel], UInt64.toNat_ofNat_of_lt' h]
+
+@[simp] theorem bytes_handed {n : UInt64} (address : UInt64) {bytes : List UInt8} (h : bytes.length = n.toNat) :
+    (handed n address bytes).bytes = bytes := by
+  refine List.ext_getElem (by rw [Input.sized, h]) fun k h1 h2 => ?_
+  have hk : k < 2 ^ 64 := Nat.lt_trans (h ▸ h2) n.toNat_lt
+  simp only [Input.bytes, handed, Input.source_of, Input.address_of, List.getElem_map, List.getElem_range, place_sub address hk]
+  exact (List.getElem_eq_getD (fallback := 0)).symm
+
 /-- The memory that a call is given. -/
 noncomputable def given (n c w : UInt64) (before : Memory) : Mem n c w :=
   .of ⟨#[], rfl⟩ ⟨before, before, [], 0, fun _ h => (by cases h),
@@ -461,16 +484,16 @@ theorem append (h : Backed first o log) (h' : Backed o o' log') :
     · exact (h'.stores p (by omega) h2).imp fun _ ⟨hw, h⟩ => ⟨List.mem_append_left _ hw, h⟩
 
 /-- Accesses that fall elsewhere in the input and the work area. -/
-theorem placed (h : Backed first o log) (start base : Nat) :
-    Backed first o (log.map (·.placed .input start base)) := by
-  have out : ∀ a : Access, (a.placed .input start base).region = .output →
-      a.region = .output ∧ a.placed .input start base = a := fun a h => by
+theorem placed (h : Backed first o log) (start : Nat) :
+    Backed first o (log.map (·.placed .input start)) := by
+  have out : ∀ a : Access, (a.placed .input start).region = .output →
+      a.region = .output ∧ a.placed .input start = a := fun a h => by
     obtain ⟨region, store, first, length⟩ := a
     cases region
     · cases h
     · exact ⟨rfl, rfl⟩
     · cases h
-  have back : ∀ a : Access, a.region = .output → a.placed .input start base = a := fun a h => by
+  have back : ∀ a : Access, a.region = .output → a.placed .input start = a := fun a h => by
     obtain ⟨region, store, first, length⟩ := a
     cases h; rfl
   constructor
@@ -487,10 +510,10 @@ theorem placed (h : Backed first o log) (start base : Nat) :
 
 /-- Accesses of a core that got no output. Its input was input, or bytes of the output that are
 there. -/
-theorem read (h : Backed first o log) {n w start base : Nat} {source : Region}
+theorem read (h : Backed first o log) {n w start : Nat} {source : Region}
     (hs : source = .input ∨ source = .output ∧ start + n ≤ o) {log' : List Access}
     (inside : ∀ a ∈ log', a.Inside n 0 w) :
-    Backed first o (log'.map (·.placed source start base) ++ log) := by
+    Backed first o (log'.map (·.placed source start) ++ log) := by
   induction log' with
   | nil => exact h
   | cons a l ih =>
@@ -508,113 +531,127 @@ theorem read (h : Backed first o log) {n w start base : Nat} {source : Region}
 
 end Backed
 
+/-- The memory when the call ended that gave this reply. -/
+noncomputable def Core.Reply.mem {n c w : UInt64} (r : Reply n c w) : Mem n c w := .of ⟨#[], rfl⟩ r.record
+
+@[simp] theorem Core.Mem.mem_reply {n c w : UInt64} (m : Mem n c w) (v : UInt64) : (m.reply v).mem = m := by
+  obtain ⟨place, _, r, rfl⟩ := m
+  exact (congrArg (of _) (record_of place r)).trans (of_place _ place r)
+
 namespace Core.Mem
 
 variable {n c w n' c' w' : UInt64}
 
 /-- The part of the input that another core gets. -/
-noncomputable def inputFrom (t : Input n) (start size : UInt64) (h : start.toNat + size.toNat ≤ n.toNat) :
-    Input size :=
-  ⟨(t.bytes.drop start.toNat).take size.toNat, by
-    rw [List.length_take, List.length_drop, t.sized]; omega⟩
+noncomputable def inputFrom (t : Input n) (start size : UInt64) : Input size :=
+  ⟨t.address + start, t.isSource, t.one⟩
 
 /-- The same from the output region. -/
-noncomputable def outputFrom (m : Mem n c w) (start size : UInt64) : Input size :=
-  ⟨(List.range size.toNat).map fun k => m.now.output (start.toNat + k), by simp⟩
+noncomputable def outputFrom (m : Mem n c w) (o : Output c) (start size : UInt64) : Input size :=
+  .of (o.address + start) fun a => m.now.output (a - o.address).toNat
 
-/-- What another core finds in its memory. -/
-noncomputable def seen (m : Mem n c w) (base : UInt64) : Memory :=
-  ⟨m.now.output, fun j => m.now.work (base.toNat + j)⟩
+/-- That part is the bytes from `start` on, so the address was the right one. -/
+theorem bytes_inputFrom (t : Input n) (start size : UInt64) (h : start.toNat + size.toNat ≤ n.toNat) :
+    (inputFrom t start size).bytes = (t.bytes.drop start.toNat).take size.toNat := by
+  have hl := t.sized
+  refine List.ext_getElem (by rw [Input.sized, List.length_take, List.length_drop]; omega) fun k h1 h2 => ?_
+  simp only [Input.bytes, List.getElem_map, List.getElem_range, List.getElem_take, List.getElem_drop]
+  show t.source (t.address + start + .ofNat k) = _
+  rw [UInt64.ofNat_add, UInt64.ofNat_toNat, UInt64.add_assoc]
+
+/-- The same for the output region. -/
+theorem bytes_outputFrom (m : Mem n c w) (o : Output c) (start size : UInt64)
+    (h : start.toNat + size.toNat ≤ c.toNat) :
+    (m.outputFrom o start size).bytes = (List.range size.toNat).map fun k => m.now.output (start.toNat + k) := by
+  simp only [Input.bytes, outputFrom, Input.source_of, Input.address_of]
+  refine List.map_congr_left fun k hk => congrArg _ ?_
+  have hk := List.mem_range.mp hk
+  have hc := c.toNat_lt
+  rw [← place_sub o.address (k := start.toNat + k) (by omega), UInt64.ofNat_add, UInt64.ofNat_toNat, UInt64.add_assoc]
 
 /-- The memory once another core gave back `r`. -/
-noncomputable def returned (m : Mem n c w) (source : Region) (start base : Nat) (r : Mem n' c' w')
+noncomputable def returned (m : Mem n c w) (source : Region) (start : Nat) (r : Mem n' c' w')
     (hs : source = .input ∧ start + n'.toNat ≤ n.toNat ∨
       source = .output ∧ start + n'.toNat ≤ c.toNat)
-    (hc : c'.toNat ≤ c.toNat) (hw : base + w'.toNat ≤ w.toNat) : Mem n c w :=
-  of m.place (m.record.returned source start base r.record hs hc hw)
+    (hc : c'.toNat ≤ c.toNat) (hw : w'.toNat ≤ w.toNat) : Mem n c w :=
+  of m.place (m.record.returned source start r.record hs hc hw)
 
 /-- A core that is lent memory finds what a call of its own would. -/
-theorem lent_eq (m : Mem n c w) (base n' c' w' : UInt64) :
-    of m.place (m.record.lent base.toNat n' c' w') = given n' c' w' (m.seen base) :=
+theorem lent_eq (m : Mem n c w) (n' c' w' : UInt64) :
+    of m.place (m.record.lent n' c' w') = given n' c' w' m.now :=
   of_place ..
 
-theorem lendInput_eq (m : Mem n c w) (t : Input n) (start size c' base w' : UInt64) (hn hc hw)
+theorem lendInput_eq (m : Mem n c w) (t : Input n) (start size c' w' : UInt64) (hn hc hw)
     (run : Input size → Mem size c' w' → Mem size c' w') :
-    m.lendInput t start size c' base w' hn hc hw run =
-      m.returned .input start.toNat base.toNat
-        (run (inputFrom t start size hn) (given size c' w' (m.seen base))) (.inl ⟨rfl, hn⟩) hc hw := by
+    m.lendInput t start size c' w' hn hc hw run =
+      m.returned .input start.toNat
+        (run (inputFrom t start size) (given size c' w' m.now)) (.inl ⟨rfl, hn⟩) hc hw := by
+  rw [← lent_eq]; exact of_place ..
+
+theorem askInput_eq {α : Type} (m : Mem n c w) (t : Input n) (start size : UInt64) (hn)
+    (run : Input size → Mem size 0 0 → Reply size 0 0) (next : UInt64 → Mem n c w → α) :
+    m.askInput t start size hn run next =
+      let r := run (inputFrom t start size) (given size 0 0 m.now)
+      next r.value (m.returned .input start.toNat r.mem (.inl ⟨rfl, hn⟩) (Nat.zero_le _) (by simp)) := by
+  simp only [returned, Reply.mem, record_of]
   rw [← lent_eq]; rfl
 
-theorem askInput_eq {α : Type} (m : Mem n c w) (t : Input n) (start size base w' : UInt64) (hn hw)
-    (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) :
-    m.askInput t start size base w' hn hw run next =
-      let r := run (inputFrom t start size hn) (given size 0 w' (m.seen base))
-      next r.value (m.returned .input start.toNat base.toNat r.mem (.inl ⟨rfl, hn⟩)
-        (Nat.zero_le _) hw) := by
+theorem askOutput_eq {α : Type} (m : Mem n c w) (o : Output c) (start size : UInt64) (hn)
+    (run : Input size → Mem size 0 0 → Reply size 0 0) (next : UInt64 → Mem n c w → α) :
+    m.askOutput o start size hn run next =
+      let r := run (m.outputFrom o start size) (given size 0 0 m.now)
+      next r.value (m.returned .output start.toNat r.mem (.inr ⟨rfl, hn⟩) (Nat.zero_le _) (by simp)) := by
+  simp only [returned, Reply.mem, record_of]
   rw [← lent_eq]; rfl
-
-theorem askOutput_eq {α : Type} (m : Mem n c w) (o : Output c) (start size base w' : UInt64) (hn hw)
-    (run : Input size → Mem size 0 w' → Reply size 0 w') (next : UInt64 → Mem n c w → α) :
-    m.askOutput o start size base w' hn hw run next =
-      let r := run (m.outputFrom start size) (given size 0 w' (m.seen base))
-      next r.value (m.returned .output start.toNat base.toNat r.mem (.inr ⟨rfl, hn⟩)
-        (Nat.zero_le _) hw) := by
-  have e : m.outputFrom start size =
-      (of m.place (m.record.lent base.toNat size 0 w')).outputFrom start size := by
-    simp only [outputFrom, now_of]; rfl
-  rw [← lent_eq, e]; rfl
 
 section
 
-variable (m : Mem n c w) (source : Region) (start : Nat) {base : Nat} (r : Mem n' c' w') (hs hc hw)
+variable (m : Mem n c w) (source : Region) (start : Nat) (r : Mem n' c' w') (hs hc hw)
 
-theorem now_returned : (m.returned source start base r hs hc hw).now =
-    (m.record.returned source start base r.record hs hc hw).now := now_of ..
+theorem now_returned : (m.returned source start r hs hc hw).now =
+    (m.record.returned source start r.record hs hc hw).now := now_of ..
 
 theorem rounds_returned :
-    (m.returned source start base r hs hc hw).rounds = m.rounds + r.rounds :=
+    (m.returned source start r hs hc hw).rounds = m.rounds + r.rounds :=
   rounds_of ..
 
-theorem before_returned : (m.returned source start base r hs hc hw).before = m.before :=
+theorem before_returned : (m.returned source start r hs hc hw).before = m.before :=
   before_of ..
 
-theorem log_returned : (m.returned source start base r hs hc hw).log =
-    r.log.map (·.placed source start base) ++ m.log := log_of ..
+theorem log_returned : (m.returned source start r hs hc hw).log =
+    r.log.map (·.placed source start) ++ m.log := log_of ..
 
 /-- The words that were not lent. -/
-theorem work_returned_other {j : Nat} (hj : j < base ∨ base + w'.toNat ≤ j) :
-    (m.returned source start base r hs hc hw).now.work j = m.now.work j := by
+theorem work_returned_other {j : Nat} (hj : w'.toNat ≤ j) :
+    (m.returned source start r hs hc hw).now.work j = m.now.work j := by
   rw [now_returned]
   refine ite_eq_right ?_
-  rintro ⟨h1, ⟨region, store, first, length⟩, ha, rfl, _, p, ⟨h2, h3⟩, h4⟩
+  rintro ⟨⟨region, store, first, length⟩, ha, rfl, _, p, ⟨h2, h3⟩, h4⟩
   have := r.inside _ ha
   simp only [Access.Inside] at this h2 h3
   omega
 
 /-- The words that were. -/
-theorem work_returned {b : UInt64} (hb : r.before = m.seen b) (e : b.toNat = base) (j : Nat) :
-    (m.returned source start base r hs hc hw).now.work (base + j) = r.now.work j := by
-  subst e
+theorem work_returned (hb : r.before = m.now) (j : Nat) :
+    (m.returned source start r hs hc hw).now.work j = r.now.work j := by
   simp only [now_returned, Record.returned]
   split
-  · rw [show b.toNat + j - b.toNat = j by omega]; rfl
+  · rfl
   · next h =>
-    refine Classical.byContradiction fun hne => h ⟨Nat.le_add_right _ _, ?_⟩
-    rw [show b.toNat + j - b.toNat = j by omega]
-    refine r.honest.2 j fun h => hne ?_
+    refine Classical.byContradiction fun hne => h (r.honest.2 j fun h => hne ?_)
     rw [h, hb]; rfl
 
 /-- All of them, if the core changed nothing. -/
-theorem work_returned_same {b : UInt64} {hw : b.toNat + w'.toNat ≤ w.toNat} (same : r.now = m.seen b)
-    (j : Nat) : (m.returned source start b.toNat r hs hc hw).now.work j = m.now.work j := by
+theorem work_returned_same (same : r.now = m.now) (j : Nat) :
+    (m.returned source start r hs hc hw).now.work j = m.now.work j := by
   simp only [now_returned, Record.returned]
   split
-  · next h => rw [show r.record.now = m.seen b from same]; show m.now.work (b.toNat + (j - b.toNat)) = _; rw [Nat.add_sub_cancel' h.1]
+  · exact congrArg (·.work j) same
   · rfl
 
 /-- The output. -/
-theorem output_returned {b : UInt64} (hb : r.before = m.seen b) :
-    (m.returned source start base r hs hc hw).now.output = r.now.output := by
+theorem output_returned (hb : r.before = m.now) :
+    (m.returned source start r hs hc hw).now.output = r.now.output := by
   funext p
   simp only [now_returned, Record.returned]
   split
@@ -625,7 +662,7 @@ theorem output_returned {b : UInt64} (hb : r.before = m.seen b) :
 
 /-- The output, if it was not lent. -/
 theorem output_returned_none (h0 : c'.toNat = 0) :
-    (m.returned source start base r hs hc hw).now.output = m.now.output := by
+    (m.returned source start r hs hc hw).now.output = m.now.output := by
   funext p
   rw [now_returned]
   refine ite_eq_right ?_
@@ -637,9 +674,9 @@ theorem output_returned_none (h0 : c'.toNat = 0) :
 end
 
 /-- **Another core on part of the input,** without any output. -/
-theorem returned_step (m : Mem n c w) (start : Nat) {base : Nat} (r : Mem n' 0 w') (hs hc hw) :
-    Codes.Step m (m.returned .input start base r hs hc hw) r.rounds
-      (fun j => base ≤ j ∧ j < base + w'.toNat) where
+theorem returned_step (m : Mem n c w) (start : Nat) (r : Mem n' 0 w') (hs hc hw) :
+    Codes.Step m (m.returned .input start r hs hc hw) r.rounds
+      (· < w'.toNat) where
   rounds := rounds_returned ..
   before := before_returned ..
   output := output_returned_none _ _ _ _ _ _ _ rfl
@@ -647,10 +684,10 @@ theorem returned_step (m : Mem n c w) (start : Nat) {base : Nat} (r : Mem n' 0 w
   backed _ _ h := by rw [log_returned]; exact h.read (.inl rfl) r.inside
 
 /-- The same if it changed nothing. -/
-theorem returned_asked (m : Mem n c w) (start : Nat) {base : UInt64} (r : Mem n' 0 w') (hs hc hw)
-    (same : r.now = m.seen base) (s : Nat → Prop) :
-    Codes.Step m (m.returned .input start base.toNat r hs hc hw) r.rounds s :=
-  { returned_step m start r hs hc hw with same := fun j _ => work_returned_same m _ _ r hs hc same j }
+theorem returned_asked (m : Mem n c w) (start : Nat) (r : Mem n' 0 w') (hs hc hw)
+    (same : r.now = m.now) (s : Nat → Prop) :
+    Codes.Step m (m.returned .input start r hs hc hw) r.rounds s :=
+  { returned_step m start r hs hc hw with same := fun j _ => work_returned_same m _ _ r hs hc hw same j }
 
 end Core.Mem
 

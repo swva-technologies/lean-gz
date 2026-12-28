@@ -213,31 +213,30 @@ theorem skipChecksum_ends (t : Input n) {e : Except Refusal Nat} (h : Place m0 m
   · have h2' := two_left hi h2
     rw [dite_eq_right h2, ite_eq_right (by omega), Mem.askInput_eq]
     dsimp only
-    have value := goOn_value (Mem.inputFrom t 0 i (by simp only [UInt64.reduceToNat]; omega)) []
-      (given i 0 0 (m'.seen 0))
+    have value := goOn_value (Mem.inputFrom t 0 i) []
+      (given i 0 0 m'.now)
     obtain ⟨⟨k', hk', same, rounds, _⟩, _⟩ := Crc32.goOn_ends
-      (Mem.inputFrom t 0 i (by simp only [UInt64.reduceToNat]; omega)) (crc32 [])
-      (given i 0 0 (m'.seen 0))
+      (Mem.inputFrom t 0 i) (crc32 [])
+      (given i 0 0 m'.now)
     rw [show (crc32 []).toUInt64 = 0 from by decide] at value same rounds
     rw [now_given] at same
     rw [rounds_given] at rounds
-    generalize Crc32.goOn 0 (Mem.inputFrom t 0 i _) (given i 0 0 (m'.seen 0)) = r
+    generalize Crc32.goOn 0 (Mem.inputFrom t 0 i) (given i 0 0 m'.now) = r
       at value same rounds ⊢
     have s2 := (s.trans (Mem.returned_asked m' (0 : UInt64).toNat r.mem (.inl ⟨rfl, by
       simp only [UInt64.reduceToNat]; omega⟩) (Nat.zero_le _) (by decide) same Changed)).cast
       (show _ = k + k' by rw [rounds]; omega)
-    have hg2 : (m'.returned .input (0 : UInt64).toNat (0 : UInt64).toNat r.mem (.inl ⟨rfl, by
+    have hg2 : (m'.returned .input (0 : UInt64).toNat r.mem (.inl ⟨rfl, by
       simp only [UInt64.reduceToNat]; omega⟩) (Nat.zero_le _) (by decide)).now.work 3120 = going :=
-      (Mem.work_returned_other _ _ _ _ _ _ _ (.inr (by decide))).trans hg
-    generalize m'.returned .input (0 : UInt64).toNat (0 : UInt64).toNat r.mem _ _ _ = m2 at s2 hg2 ⊢
+      (Mem.work_returned_other _ _ _ _ _ _ _ (by decide)).trans hg
+    generalize m'.returned .input (0 : UInt64).toNat r.mem _ _ _ = m2 at s2 hg2 ⊢
     obtain ⟨v, m3, e3, hv, hn, hstep⟩ := withPair_ends t i m2 (two_left hi h2) fun sent m =>
       if sent = r.value &&& 0xffff then m.setWork startAt (i + 2) (by decide) else answer m 3
     rw [e3]
     have s3 := hstep _ _ _ s2
     have hc : (r.value &&& 0xffff).toNat = (crc32 (t.bytes.take i.toNat)).toNat % 2 ^ 16 := by
-      rw [value, UInt64.toNat_and]
-      refine (Nat.and_two_pow_sub_one_eq_mod _ 16).trans ?_
-      rfl
+      rw [value, UInt64.toNat_and, Mem.bytes_inputFrom _ _ _ (by simp only [UInt64.reduceToNat]; omega)]
+      exact Nat.and_two_pow_sub_one_eq_mod _ 16
     rw [← hv, ← hc]
     by_cases h3 : v = r.value &&& 0xffff
     · rw [ite_eq_left h3, ite_eq_left (congrArg _ h3)]
@@ -496,7 +495,7 @@ theorem body_before (hm : m.before = b) (first limit : UInt64) (t : Input n) (ou
 
 theorem call_before (n c first limit : UInt64) (t : Input n) (out : Output c) (m : Mem n c size) :
     (call n c first limit t out m).before = m.before := by
-  unfold call Mem.after
+  unfold call
   split
   · refine body_before ?_ ..
     obtain ⟨_, s, _⟩ := header_ends (m0 := prepare m) t
@@ -762,39 +761,38 @@ theorem summed_ends {t : Input n} (output : Output c) {start used used' written 
   rw [Mem.askOutput_eq]
   dsimp only
   rw [beside.crc]
-  have value := goOn_value (m1.outputFrom (old) (wide - old))
+  have hrange : old.toNat + (wide - old).toNat ≤ c.toNat := by
+    rw [hsub, hold]; have : wide.toNat ≤ c.toNat := ho.2; omega
+  have value := goOn_value (m1.outputFrom output old (wide - old))
     ((inflate c.toNat (t.bytes.drop start)).bytes.toList.take written)
-    (given _ 0 0 (m1.seen 0))
+    (given _ 0 0 m1.now)
   obtain ⟨⟨k, hk, same, hr, _⟩, _⟩ := Crc32.goOn_ends
-    (m1.outputFrom (old) (wide - old))
+    (m1.outputFrom output old (wide - old))
     (crc32 ((inflate c.toNat (t.bytes.drop start)).bytes.toList.take written))
-    (given _ 0 0 (m1.seen 0))
+    (given _ 0 0 m1.now)
   rw [now_given] at same
   rw [rounds_given] at hr
-  rw [show (m1.outputFrom (old) (wide - old)).bytes =
+  rw [show (m1.outputFrom output old (wide - old)).bytes =
       (List.range (wide.toNat - written)).map (fun k => m0.now.output (written + k)) by
-    show (List.range (wide - old).toNat).map (fun k => m1.now.output (old.toNat + k)) = _
-    rw [hsub, hold, n1],
+    rw [Mem.bytes_outputFrom _ _ _ _ hrange, hsub, hold, n1],
     new_bytes (by omega) (by omega) out1] at value
-  generalize Crc32.goOn _ (m1.outputFrom (old) (wide - old))
-    (given _ 0 0 (m1.seen 0)) = r at value same hr ⊢
+  generalize Crc32.goOn _ (m1.outputFrom output old (wide - old))
+    (given _ 0 0 m1.now) = r at value same hr ⊢
   rw [value]
-  have hrange : (old).toNat + (wide - old).toNat ≤ c.toNat := by
-    rw [hsub, hold]; have : wide.toNat ≤ c.toNat := ho.2; omega
-  have r2 : (m1.returned .output (old).toNat (0 : UInt64).toNat r.mem
+  have r2 : (m1.returned .output (old).toNat r.mem
       (.inr ⟨rfl, hrange⟩) (Nat.zero_le _) (by decide)).rounds = m0.rounds + k := by
     rw [Mem.rounds_returned, hr, s1.rounds]; omega
   have b2 : Backed written wide.toNat (m1.returned .output (old).toNat
-      (0 : UInt64).toNat r.mem (.inr ⟨rfl, hrange⟩) (Nat.zero_le _) (by decide)).log := by
+      r.mem (.inr ⟨rfl, hrange⟩) (Nat.zero_le _) (by decide)).log := by
     rw [Mem.log_returned]
     exact (s1.backed _ _ backed).read (.inr ⟨rfl, by rw [hsub, hold]; omega⟩) r.mem.inside
-  have o2 : (m1.returned .output (old).toNat (0 : UInt64).toNat r.mem
+  have o2 : (m1.returned .output (old).toNat r.mem
       (.inr ⟨rfl, hrange⟩) (Nat.zero_le _) (by decide)).now.output = m0.now.output :=
     (Mem.output_returned_none _ _ _ _ _ _ _ rfl).trans (congrArg _ n1)
-  have w2 : ∀ j, (m1.returned .output (old).toNat (0 : UInt64).toNat r.mem
+  have w2 : ∀ j, (m1.returned .output (old).toNat r.mem
       (.inr ⟨rfl, hrange⟩) (Nat.zero_le _) (by decide)).now.work j = m0.now.work j := fun j =>
-    (Mem.work_returned_same _ _ _ _ _ _ same j).trans (congrArg (·.work j) n1)
-  generalize m1.returned .output (old).toNat (0 : UInt64).toNat r.mem _ _ _ = m2
+    (Mem.work_returned_same _ _ _ _ _ _ _ same j).trans (congrArg (·.work j) n1)
+  generalize m1.returned .output (old).toNat r.mem _ _ _ = m2
     at r2 b2 o2 w2 ⊢
   rw [hsub] at hk
   -- The checksum and the number of bytes are stored.
@@ -936,7 +934,7 @@ theorem stream_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
     {m m1 : Mem n c size} (head : headerLength t.bytes = .ok start)
     (inside : start ≤ t.bytes.length) (forward : used ≤ start + used')
     (beside : Beside t start written m)
-    (starts : Starts Inflate.state first (t.bytes.drop start) c.toNat used' written (m.seen 0))
+    (starts : Starts Inflate.state first (t.bytes.drop start) c.toNat used' written (m.now))
     (same : m.now.output = before.output) (backed : Backed written written m.log)
     (rounds : m.rounds ≤ 1024 * (start + used' - used) + 300) (s1 : Step m m1 0 (fun _ => False))
     (n1 : m1.now = m.now) {place : UInt64} (hplace : place.toNat = start) (hfirst : place ≤ n) :
@@ -948,44 +946,39 @@ theorem stream_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
   dsimp only
   unfold stream
   rw [Mem.lendInput_eq]
-  have hbytes : (Mem.inputFrom t place (n - place) (Nat.le_of_eq e0)).bytes = t.bytes.drop start := by
-    show (t.bytes.drop place.toNat).take (n - place).toNat = _
-    rw [hplace]; exact List.take_of_length_le (by rw [List.length_drop]; omega)
-  have hseen : m1.seen 0 = m.seen 0 := by unfold Mem.seen; rw [n1]
+  have hbytes : (Mem.inputFrom t place (n - place)).bytes = t.bytes.drop start := by
+    rw [Mem.bytes_inputFrom _ _ _ (Nat.le_of_eq e0), hplace]; exact List.take_of_length_le (by rw [List.length_drop]; omega)
   have hbefore := Inflate.decode_before (if first then 1 else 0) limit
-    (Mem.inputFrom t place (n - place) (Nat.le_of_eq e0)) output (given _ c Codes.size (m1.seen 0))
+    (Mem.inputFrom t place (n - place)) output (given _ c Codes.size m1.now)
   obtain ⟨_, ⟨used2, one⟩, known⟩ := Inflate.decode_does (used := used') (written := written)
-    (before := m1.seen 0) (Mem.inputFrom t place (n - place) (Nat.le_of_eq e0)) (by omega) hs' output
-    first limit (by rw [hbytes, hseen]; exact starts)
+    (before := m1.now) (Mem.inputFrom t place (n - place)) (by omega) hs' output
+    first limit (by rw [hbytes, n1]; exact starts)
   rw [hbytes] at one
-  generalize Inflate.decode (if first then 1 else 0) limit (Mem.inputFrom t place (n - place) _) output
-    (given _ c Codes.size (m1.seen 0)) = r at hbefore one known ⊢
+  generalize Inflate.decode (if first then 1 else 0) limit (Mem.inputFrom t place (n - place)) output
+    (given _ c Codes.size m1.now) = r at hbefore one known ⊢
   rw [before_given] at hbefore
   have least : written ≤ (inflate c.toNat (t.bytes.drop start)).bytes.size := by
     cases first with
     | true => rw [starts.2]; exact Nat.zero_le _
     | false => exact Inflate.state_written starts
-  have o2 : (m1.returned .input place.toNat (0 : UInt64).toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
+  have o2 : (m1.returned .input place.toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
       (Nat.le_refl _) (by decide)).now.output = r.now.output :=
     Mem.output_returned _ _ _ _ _ _ _ hbefore
-  have w2 : ∀ j, (m1.returned .input place.toNat (0 : UInt64).toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
-      (Nat.le_refl _) (by decide)).now.work j = r.now.work j := fun j => by
-    have h := Mem.work_returned m1 .input place.toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
-      (Nat.le_refl _) (by decide) hbefore rfl j
-    rwa [show (0 : UInt64).toNat + j = j from Nat.zero_add j] at h
-  have x2 : ∀ j, 3120 ≤ j → (m1.returned .input place.toNat (0 : UInt64).toNat r
+  have w2 : ∀ j, (m1.returned .input place.toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
+      (Nat.le_refl _) (by decide)).now.work j = r.now.work j :=
+    Mem.work_returned _ _ _ _ _ _ _ hbefore
+  have x2 : ∀ j, 3120 ≤ j → (m1.returned .input place.toNat r
       (.inl ⟨rfl, Nat.le_of_eq e0⟩) (Nat.le_refl _) (by decide)).now.work j = m.now.work j := fun j hj =>
-    (Mem.work_returned_other _ _ _ _ _ _ _ (.inr (by
-      show 0 + 3120 ≤ j; omega))).trans (congrArg (·.work j) n1)
-  have r2 : (m1.returned .input place.toNat (0 : UInt64).toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
+    (Mem.work_returned_other _ _ _ _ _ _ _ hj).trans (congrArg (·.work j) n1)
+  have r2 : (m1.returned .input place.toNat r (.inl ⟨rfl, Nat.le_of_eq e0⟩)
       (Nat.le_refl _) (by decide)).rounds = m.rounds + r.rounds := by
     rw [Mem.rounds_returned, s1.rounds]; rfl
   obtain ⟨total, b, full⟩ := one.backed
-  have b2 : Backed written total (m1.returned .input place.toNat (0 : UInt64).toNat r
+  have b2 : Backed written total (m1.returned .input place.toNat r
       (.inl ⟨rfl, Nat.le_of_eq e0⟩) (Nat.le_refl _) (by decide)).log := by
     rw [Mem.log_returned]
-    exact (s1.backed _ _ backed).append ((List.reverse_reverse r.log ▸ b).placed _ _)
-  generalize m1.returned .input place.toNat (0 : UInt64).toNat r _ _ _ = m2 at o2 w2 x2 r2 b2 ⊢
+    exact (s1.backed _ _ backed).append ((List.reverse_reverse r.log ▸ b).placed _)
+  generalize m1.returned .input place.toNat r _ _ _ = m2 at o2 w2 x2 r2 b2 ⊢
   have ework : m2.now.work = r.now.work := funext w2
   have enow : m2.now = r.now := by
     cases h : m2.now; cases h' : r.now
@@ -1002,8 +995,7 @@ theorem stream_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 6
     intro w hw
     have h := one.output w hw
     refine ⟨h.1, fun p hp => (h.2 p hp).trans ?_⟩
-    show (m1.seen 0).output p = _
-    rw [hseen]; exact congrFun same p
+    rw [n1]; exact congrFun same p
   · rw [enow]; exact one.goes_on
   · rw [enow]; exact full
   · rw [x2 _ (by omega)]; exact beside.place
@@ -1018,7 +1010,7 @@ theorem body_ends (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63)
     {m : Mem n c size} (head : headerLength t.bytes = .ok start)
     (inside : start ≤ t.bytes.length) (forward : used ≤ start + used')
     (status : m.now.work 3120 = going) (beside : Beside t start written m)
-    (starts : Starts Inflate.state first (t.bytes.drop start) c.toNat used' written (m.seen 0))
+    (starts : Starts Inflate.state first (t.bytes.drop start) c.toNat used' written (m.now))
     (same : m.now.output = before.output) (backed : Backed written written m.log)
     (rounds : m.rounds ≤ 1024 * (start + used' - used) + 300) :
     let m' := body (if first then 1 else 0) limit t output m
@@ -1046,7 +1038,7 @@ theorem call_does (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63)
       limit.toNat before ⟨answerOf m.now.work, m.now, m.log.reverse, m.rounds⟩ used' := by
   have hl := t.sized
   dsimp only
-  unfold call Mem.after
+  unfold call
   cases first with
   | false =>
     rw [ite_eq_right (by decide)]
@@ -1056,9 +1048,8 @@ theorem call_does (t : Input n) (hs : n.toNat < 2 ^ 63) (hs' : c.toNat < 2 ^ 63)
     exact body_ends t hs hs' output false limit (used := start + used') head inside (Nat.le_refl _)
       (m := answer (given n c size before) going) (by rw [answer_work]; rfl)
       (by constructor <;> simp only [answer_work, now_given] <;> assumption)
-      (Inflate.state_congr h4 (fun _ _ => by rw [Mem.seen, out0]) fun j _ => by
-        show (answer (given n c size before) going).now.work ((0 : UInt64).toNat + j) = _
-        rw [answer_work, now_given, show (0 : UInt64).toNat + j = j from Nat.zero_add j, ite_eq_right (by omega)])
+      (Inflate.state_congr h4 (fun _ _ => by rw [out0]) fun j _ => by
+        rw [answer_work, now_given, ite_eq_right (by omega)])
       out0 (by rw [answer, Mem.log_setWork, log_given]; exact (Backed.nil written).other _ (by simp))
       (by rw [answer, Mem.rounds_setWork, rounds_given]; omega)
   | true =>
@@ -1124,9 +1115,9 @@ only thing it does not pass on. -/
 noncomputable def gunzipDecoder : Decoder where
   workWords := 3128
   call first input capacity limit before :=
-    if h : input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then
+    if input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then
       let m := Core.Gzip.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
-        (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h.1 (by decide))).symm⟩ ⟨#[]⟩
+        (.ofNat limit) (handed _ 0 input) ⟨0⟩
         (given _ _ _ before)
       ⟨answerOf m.now.work, m.now, m.log.reverse, m.rounds⟩
     else ⟨.refused .truncated, before, [], 0⟩
@@ -1139,20 +1130,20 @@ theorem gunzipDecoder_eachCall : EachCall gunzipDecoder gunzip Gzip.budget state
     UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.2.1 (by decide))
   have el : (UInt64.ofNat limit).toNat = limit :=
     UInt64.toNat_ofNat_of_lt' (hf.2.2 limit (.head _))
-  simp only [gunzipDecoder, dite_eq_left (And.intro hf.1 hf.2.1)]
-  have := call_does (c := .ofNat capacity) (written := written) ⟨input, en.symm⟩
-    (by rw [en]; exact hf.1) (by rw [ec]; exact hf.2.1) ⟨#[]⟩ first (.ofNat limit)
-    (by rw [ec]; exact hs)
-  rw [ec, el] at this
+  simp only [gunzipDecoder, ite_eq_left (And.intro hf.1 hf.2.1)]
+  have := call_does (c := .ofNat capacity) (written := written) (handed _ 0 input)
+    (by rw [en]; exact hf.1) (by rw [ec]; exact hf.2.1) ⟨0⟩ first (.ofNat limit)
+    (by rw [ec, bytes_handed _ en.symm]; exact hs)
+  rw [ec, el, bytes_handed _ en.symm] at this
   exact this
 
 /-- **The core that runs keeps every promise.** -/
 theorem gunzip_keeps : Gzip.Promise gunzipDecoder := by
   refine keeps_of_eachCall gunzip_size gunzipDecoder_eachCall ?_
   intro first input capacity limit before hf
-  simp only [gunzipDecoder, dite_eq_left (And.intro hf.1 hf.2.1)]
+  simp only [gunzipDecoder, ite_eq_left (And.intro hf.1 hf.2.1)]
   have h := (Core.Gzip.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
-    (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.1 (by decide))).symm⟩ ⟨#[]⟩
+    (.ofNat limit) (handed _ 0 input) ⟨0⟩
     (given _ _ _ before)).honest
   rw [call_before, before_given] at h
   exact ⟨fun p hp => (h.1 p hp).imp fun _ ⟨a, b⟩ => ⟨List.mem_reverse.mpr a, b⟩,

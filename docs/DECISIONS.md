@@ -37,6 +37,7 @@ so. Numbers are never reused.
 | D28 | The specification does not run. Tests run a copy of it that is compiled for them | Maintainer, 26 December 2026, with the map of D27 |
 | D29 | CI holds each trusted C text to the instructions that it must be. Then the texts that Lean can do without go | Maintainer, 28 December 2026. The form of the gate is a default |
 | D30 | Lean's compiler drops the record from a memory, and only the memory's unit may make one | Maintainer, 28 December 2026. The form of `Mem` and of the gate is a default |
+| D31 | Addresses and replies are plain words, and what an input holds depends on its address | Maintainer, 28 December 2026. The form of `Input` is a default |
 
 ## D7: How bounds and work are stated
 
@@ -101,8 +102,8 @@ This was the core of steps 3 to 6. D25 replaced it.
 
 `update` stores nothing. But what it loaded and how often it went round are in the record that the memory value
 carries, and returning a pair would allocate. So it returns a `Reply`. In the model that is the
-word and the memory, and in C it is the word alone, in a pointer's type. A core that read a field
-of one would read memory at that number, and the audit of the compiled form refuses that.
+word and the record of the memory, and in C it is the word alone (decision D31). A core that took the word would lose
+the record, and the audit refuses that.
 
 The shared loop now goes on into a function when its rounds run out, so that a loop can hand its
 words to what follows. The pilot's instruction counts did not change.
@@ -165,14 +166,15 @@ we did not measure the other.
 
 Gzip is made of two cores that are proved already. It hands the DEFLATE decoder the input after the header
 and the front of the work area, and the CRC-32 core a part of the output as its input. In C each is an
-address and an offset. In the model the other core gets memory of its own, with an empty record, and what
+address. In the model the other core gets memory of its own, with an empty record, and what
 it stored and its record come back with each access moved to where it falls. So the proofs of both cores are
 used as they are, and the bounds and the work of the whole follow.
 
-While memory is lent there are two addresses into it. That is right only if the lender leaves it alone, and
-the type system does not say so. The audit of the compiled form does: between lending and giving back it
-allows calls that do not name the lent memory, and nothing else. The six one-line C texts for this join the
-trusted ones, and nothing outside `Memory/Impl.lean` can use them alone.
+The DEFLATE decoder takes the memory over and gives it back, so there is one owner all the time. The CRC-32 core gives
+back a word, so while it works there are two references to the memory. It has no output and no work area to store in.
+The audit of the compiled form also holds the lender to leave the memory alone: between lending and giving back it
+allows calls that do not name the lent memory, and nothing else. Two one-line C texts for this are among the
+trusted ones, and nothing outside `Memory/Impl.lean` can use them (decision D31).
 
 ## D22: When the checksum is computed
 
@@ -296,7 +298,7 @@ that there is one. Lean's compiler drops statements and proofs, so what is left 
   choice. So they are `noncomputable`, and a core that tried to run one would not compile.
 - **A forged memory would now compile to nothing.** `Mem.of m.place r` is the address of `m` with any record at all,
   and it makes no allocation that the audit could see. So `LeanGzAudit/Compiled.lean` also reads the Lean code of each
-  core. It refuses whatever in the memory's unit gives back a memory, an address or a reply, but for eight definitions
+  core. It refuses whatever in the memory's unit gives back a memory, an address or a reply, but for a few definitions
   that say in the model what they do when they run.
 - **If Lean stopped representing `Mem` by its address,** a core would allocate one, and the audit of the compiled form
   would refuse it.
@@ -305,3 +307,27 @@ that there is one. Lean's compiler drops statements and proofs, so what is left 
   it, and an `extern` outside the memory's unit.
 - **The stores and the texts that lend memory keep their C text.** A store changes memory, and Lean has no other way
   to say that.
+
+## D31: Addresses are plain words
+
+An input, an output and a reply had the type of a Lean object, though each was an address or a word. So C texts turned one
+into the other, added offsets to addresses, and kept Lean from counting references to them. Now each is a structure
+with one word, and the rest is dropped as in D30. Six more texts are gone, and 12 are left: five loads, four stores,
+and three that do nothing when they run. Of the three,
+
+- `reply` ends a call with a word, and lets the memory go,
+- `share` gives a core that only answers with a word a second reference to the memory, and
+- `settle` ends that. It takes the answer, so that Lean cannot put a later store before the loads that the answer came
+  from.
+
+**The sums of addresses are proved.** Lean now adds the offset where a C text did. If the model said nothing of
+addresses, a wrong sum would pass the proofs, and the trust would only have moved from C to Lean. So an `Input` says
+in the model what is at each address, and its bytes are those from its own address on. A part of the input has the same
+bytes at the same addresses and begins at another, and `bytes_inputFrom` proves which bytes that gives. For a part of the
+output, `outputPart` says that byte `p` of the region is at the region's address and `p`. That is what the stores do.
+
+- **The promises are stated for an input at address 0.** What they rest on is proved for every address, and the audit
+  refuses a core that looks at one.
+- **Another core gets the work area from its first word.** An offset there would need a C text, and nothing used one.
+- **The types of the exported calls changed in C,** not in what they pass: an address is a `uint64_t`, and the
+  checksum is one too. The registers are the same.

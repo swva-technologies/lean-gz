@@ -110,8 +110,8 @@ theorem next_toNat {i : UInt64} (h : i.toNat + 2 ≤ n.toNat) : (i + 1).toNat = 
   withPlace m fun i h m =>
   if h2 : n - i < 2 then answer m 2
   else
-    m.askInput t 0 i 0 0 (by simp only [UInt64.reduceToNat]; have := two_left h h2; omega)
-      (by decide) (fun t m => Crc32.goOn 0 t m) fun crc m =>
+    m.askInput t 0 i (by simp only [UInt64.reduceToNat]; have := two_left h h2; omega)
+      (fun t m => Crc32.goOn 0 t m) fun crc m =>
     withPair t i m (two_left h h2) fun sent m =>
     if sent = crc &&& 0xffff then m.setWork startAt (i + 2) (by decide) else answer m 3
 
@@ -153,8 +153,8 @@ if `status` is 1, or it is the trailer's. The stream begins at byte `start` of t
 @[inline] def summed (t : @& Input n) (out : @& Output c) (start status old written : UInt64)
     (m : Mem n c size) (h : start ≤ n) (ho : old ≤ written ∧ written ≤ c) : Mem n c size :=
   m.withWork crcAt (by decide) fun crc m =>
-  m.askOutput out old (written - old) 0 0
-    (by rw [rest_toNat ho.1]; exact ho.2) (by decide) (fun t m => Crc32.goOn crc t m) fun crc m =>
+  m.askOutput out old (written - old)
+    (by rw [rest_toNat ho.1]; exact ho.2) (fun t m => Crc32.goOn crc t m) fun crc m =>
   let m := (m.setWork crcAt crc (by decide)).setWork writtenAt written (by decide)
   if status = 1 then answer m 1
   else
@@ -181,7 +181,7 @@ if `status` is 1, or it is the trailer's. The stream begins at byte `start` of t
 /-- Runs the DEFLATE decoder on the input from byte `start`, and goes on with what it leaves. -/
 @[inline] def stream (first limit : UInt64) (t : @& Input n) (out : @& Output c) (start : UInt64)
     (m : Mem n c size) (h : start ≤ n) : Mem n c size :=
-  checked t out start (m.lendInput t start (n - start) c 0 Codes.size
+  checked t out start (m.lendInput t start (n - start) c Codes.size
     (Nat.le_of_eq (rest_toNat h)) (Nat.le_refl _) (by decide)
     fun t m => Inflate.decode first limit t out m) h
 
@@ -200,7 +200,7 @@ if `status` is 1, or it is the trailer's. The stream begins at byte `start` of t
 the work area holds. It checks that, so that no work area can lead it outside its memory. -/
 @[export lean_gz_gunzip] def call (n c first limit : UInt64) (t : Input n) (out : Output c)
     (m : Mem n c size) : Mem n c size :=
-  Mem.after t out (if first ≠ 0 then body 1 limit t out (header t (prepare m))
-    else body 0 limit t out (answer m Inflate.going))
+  if first ≠ 0 then body 1 limit t out (header t (prepare m))
+  else body 0 limit t out (answer m Inflate.going)
 
 end LeanGz.Core.Gzip

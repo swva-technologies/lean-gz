@@ -96,9 +96,8 @@ pub fn update(crc: u32, more: &[u8]) -> u32;
 uint64_t *lean_gz_gunzip(uint64_t input_length, uint64_t capacity, uint64_t first, uint64_t limit,
                          const uint8_t *input, uint8_t *output, uint64_t *work);
 uint64_t *lean_gz_inflate(/* the same */);
-/* The checksum comes back in place of an address. The last argument is not used. */
-const uint64_t *lean_gz_crc32_update(uint64_t length, uint64_t crc, const uint8_t *input,
-                                     const uint64_t *unused);
+/* The last argument is not used. */
+uint64_t lean_gz_crc32_update(uint64_t length, uint64_t crc, const uint8_t *input, const uint64_t *unused);
 ```
 
 `first` is 1 for the first call for an input and 0 for each one after `More`. The call gives back `work`,
@@ -166,7 +165,7 @@ in the [plan](../planning/PLAN.md#conditions-the-statements-carry).
 ## The measurements
 
 **These are counts of instructions under QEMU, not times.** On a real 10.7 MB `Image.gz` that unpacks to
-29.9 MB, the decoder takes 408,565,281 instructions, 13.7 for each byte that comes out. That is 0.81 times
+29.9 MB, the decoder takes 408,565,285 instructions, 13.7 for each byte that comes out. That is 0.81 times
 the same algorithm written directly in Rust. The budget is 1.25 times, and CI refuses more
 ([D24](DECISIONS.md#d24-the-gate-on-speed)). [`MEASUREMENTS.md`](MEASUREMENTS.md) has the rest.
 
@@ -185,17 +184,17 @@ Of the code that runs:
 - **The loads and stores in [`Memory/Impl.lean`](../lean/LeanGz/Memory/Impl.lean).** Each is one line of C
   beside a Lean definition, and nothing proves that they agree. The evidence is review, the replay, and a gate that
   compiles each one alone and compares it with the instructions that it must be (decision D29). That list is
-  written by hand. There are 18 texts: nine loads and stores, six that lend memory to another core (decision D21),
-  and three that end a call.
-- **That a memory is its address when it runs.** Lean's compiler drops the record of loads and stores (decision D30). It
-  is part of trusting that compiler. The audit of the compiled form refuses a core that allocates, and one that makes a
+  written by hand. There are 12 texts: nine loads and stores, and three that do nothing when they run (decision D31).
+- **That a memory, an input and an output are addresses when they run.** Lean's compiler drops the rest (decisions D30
+  and D31). It is part of trusting that compiler. The audit of the compiled form refuses a core that allocates, and one that makes a
   memory of its own.
 - **What an unaligned load assumes:** a little-endian processor and, on AArch64, normal memory with the
   MMU on.
 - **The step from a C function to the model's call.** The proofs are about `LeanGz.Core.Gzip.call`,
   `LeanGz.Core.Inflate.call` and `LeanGz.Core.Crc32.update`, on Lean values. That a pointer to the caller's
   memory stands for such a value is by the design of `Memory/Impl.lean`, and the audit of the compiled form is
-  what holds it.
+  what holds it. In C an address is a `uint64_t`, and Rust passes a pointer. On AArch64 and x86-64 both go in the
+  same register.
 - **The `unsafe` call in a core's Rust face,** and that the face reads the answer's words rightly.
   The replay tests both.
 - **The instruction counts and the stack** are measured on the inputs in

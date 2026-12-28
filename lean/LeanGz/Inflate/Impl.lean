@@ -577,6 +577,6 @@ lead it outside its memory. -/
 /-- One call. -/
 @[export lean_gz_inflate] def call (n c first limit : UInt64) (t : Input n) (out : Output c)
     (m : Mem n c size) : Mem n c size :=
-  Mem.after t out (decode first limit t out m)
+  decode first limit t out m
 
 end LeanGz.Core.Inflate

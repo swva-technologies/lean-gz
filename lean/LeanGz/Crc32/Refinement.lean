@@ -314,7 +314,7 @@ theorem lastBytes_ends (t : Input n) (count i a : UInt64) (m : Mem n 0 0) (h : F
   · rintro i' a' _ _ m' _ ⟨k, hi, hk, hr, hv⟩
     have hk : k = count.toNat := by simpa using hk
     subst hk
-    refine ⟨hr, ?_⟩
+    refine ⟨by rw [Mem.mem_reply]; exact hr, ?_⟩
     rw [← hi, ← flip_eq, ← hv]; rfl
 
 theorem lastWords_ends (t : Input n) (count i a b d e f : UInt64) (m : Mem n 0 0)
@@ -428,9 +428,9 @@ noncomputable def crc32Checksum : Checksum where
   workWords := 0
   prepare work := (work, [], 0)
   update work crc input :=
-    if h : input.length < 2 ^ 63 then
+    if input.length < 2 ^ 63 then
       let r := Core.Crc32.update (.ofNat input.length) crc.toUInt64
-        ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))).symm⟩
+        (handed _ 0 input)
         (given _ 0 0 ⟨fun _ => 0, work⟩)
       (r.value.toUInt32, r.mem.log.reverse, r.mem.rounds)
     else (crc, [], 0)
@@ -444,28 +444,29 @@ theorem allAllowed_log {n w : UInt64} (m : Mem n 0 w) {size : Nat} (h : n.toNat 
 theorem crc32_keeps : Crc32.Promise crc32Checksum where
   exact work done input h := by
     have ends := update_ends (n := .ofNat input.length)
-      ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))).symm⟩ (crc32 done)
+      (handed _ 0 input) (crc32 done)
       (given _ 0 0 ⟨fun _ => 0, work⟩)
-    simp only [crc32Checksum, dite_eq_left h]
-    rw [ends.2, UInt32.toUInt32_toUInt64]
+    simp only [crc32Checksum, ite_eq_left h]
+    rw [ends.2, UInt32.toUInt32_toUInt64,
+      bytes_handed _ (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))).symm]
     simp only [crc32, UInt32.not_not, List.foldl_append]
   prepare_in_bounds _ := fun earlier a later e => absurd e (by simp [crc32Checksum])
   changes_are_stores _ _ hi := absurd rfl hi
   update_in_bounds work crc input h := by
     have e : (UInt64.ofNat input.length).toNat = input.length :=
       UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))
-    simp only [crc32Checksum, dite_eq_left h]
+    simp only [crc32Checksum, ite_eq_left h]
     refine ⟨allAllowed_log _ e, fun a ha => ?_⟩
-    obtain ⟨_, _, _, _, loads⟩ := (update_ends (n := .ofNat input.length) ⟨input, e.symm⟩ crc
+    obtain ⟨_, _, _, _, loads⟩ := (update_ends (n := .ofNat input.length) (handed _ 0 input) crc
       (given _ 0 0 ⟨fun _ => 0, work⟩)).1
     exact loads (fun _ h => by rw [log_given] at h; cases h) a (List.mem_reverse.mp ha)
   prepare_bounded _ := Nat.zero_le _
   update_bounded work crc input h := by
     have e : (UInt64.ofNat input.length).toNat = input.length :=
       UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h (by decide))
-    obtain ⟨k, hk, _, hr, _⟩ := (update_ends (n := .ofNat input.length) ⟨input, e.symm⟩ crc
+    obtain ⟨k, hk, _, hr, _⟩ := (update_ends (n := .ofNat input.length) (handed _ 0 input) crc
       (given _ 0 0 ⟨fun _ => 0, work⟩)).1
-    simp only [crc32Checksum, dite_eq_left h, hr, rounds_given]
+    simp only [crc32Checksum, ite_eq_left h, hr, rounds_given]
     omega
 
 end LeanGz

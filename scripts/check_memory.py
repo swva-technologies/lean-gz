@@ -22,7 +22,7 @@ from rust_tools import ROOT, run
 MADE = ROOT / ".lake/build/ir/LeanGzAudit/Alone.c"
 
 # For each C text, its instructions. The first arguments are the three sizes, in x0 to x2, and then the memory, in
-# x3, but for `inputPart`, which has one size and no memory. A text that gives the memory back moves it to x0.
+# x3. A text that gives the memory back moves it to x0.
 MEMORY_BACK = "mov x0, x3"
 EXPECTED = {
     # Loads. The region's address is in x4 and the place in x5, or the place in x4 for the work area.
@@ -36,18 +36,10 @@ EXPECTED = {
     "Mem_putHalf": [MEMORY_BACK, "str w6, [x4, x5]"],
     "Mem_putWord": [MEMORY_BACK, "str x6, [x4, x5]"],
     "Mem_setWork": [MEMORY_BACK, "str x5, [x3, x4, lsl #3]"],
-    # What only the model sees.
-    "Mem_after": ["mov x0, x5"],
-    "Reply_after": ["mov x0, x4"],
-    # A word in place of an address, and back.
+    # What does nothing when it runs: a word in place of the memory, and the memory again.
     "Mem_reply": ["mov x0, x4"],
-    "Mem_word": [MEMORY_BACK],
-    # Lending: an address with an offset, and the lender's memory at the end.
-    "Mem_lend": ["add x0, x3, x4, lsl #3"],
-    "Mem_inputPart": ["add x0, x1, x2"],
-    "Mem_outputPart": ["add x0, x4, x5"],
-    "Mem_backInput": ["mov x0, x6"],
-    "Mem_backOutput": ["mov x0, x5"],
+    "Mem_share": [MEMORY_BACK],
+    "Mem_settle": [MEMORY_BACK],
 }
 
 # What Lean calls a function of `Alone.lean`, wherever the text that it stands for is declared.

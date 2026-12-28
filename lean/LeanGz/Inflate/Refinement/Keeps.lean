@@ -153,9 +153,9 @@ only thing it does not pass on. -/
 noncomputable def inflateDecoder : Decoder where
   workWords := 3120
   call first input capacity limit before :=
-    if h : input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then
+    if input.length < 2 ^ 63 ∧ capacity < 2 ^ 63 then
       let m := Core.Inflate.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
-        (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans h.1 (by decide))).symm⟩ ⟨#[]⟩
+        (.ofNat limit) (handed _ 0 input) ⟨0⟩
         (given _ _ _ before)
       ⟨answerOf m.now.work, m.now, m.log.reverse, m.rounds⟩
     else ⟨.refused .truncated, before, [], 0⟩
@@ -246,20 +246,20 @@ theorem inflateDecoder_eachCall : EachCall inflateDecoder inflate Inflate.budget
     UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.2.1 (by decide))
   have el : (UInt64.ofNat limit).toNat = limit :=
     UInt64.toNat_ofNat_of_lt' (hf.2.2 limit (.head _))
-  simp only [inflateDecoder, dite_eq_left (And.intro hf.1 hf.2.1)]
+  simp only [inflateDecoder, ite_eq_left (And.intro hf.1 hf.2.1)]
   obtain ⟨_, ⟨used', this⟩, _⟩ := decode_does (c := .ofNat capacity) (written := written)
-    ⟨input, en.symm⟩ (by rw [en]; exact hf.1) (by rw [ec]; exact hf.2.1) ⟨#[]⟩ first (.ofNat limit)
-    (by rw [ec]; exact hs)
-  rw [ec, el] at this
+    (handed _ 0 input) (by rw [en]; exact hf.1) (by rw [ec]; exact hf.2.1) ⟨0⟩ first (.ofNat limit)
+    (by rw [ec, bytes_handed _ en.symm]; exact hs)
+  rw [ec, el, bytes_handed _ en.symm] at this
   exact ⟨used', this.loosen (by decide) (by decide) (by decide)⟩
 
 /-- **The core that runs keeps every promise.** -/
 theorem inflate_keeps : Inflate.Promise inflateDecoder := by
   refine keeps_of_eachCall inflate_size inflateDecoder_eachCall ?_
   intro first input capacity limit before hf
-  simp only [inflateDecoder, dite_eq_left (And.intro hf.1 hf.2.1)]
+  simp only [inflateDecoder, ite_eq_left (And.intro hf.1 hf.2.1)]
   have h := (Core.Inflate.call (.ofNat input.length) (.ofNat capacity) (if first then 1 else 0)
-    (.ofNat limit) ⟨input, (UInt64.toNat_ofNat_of_lt' (Nat.lt_trans hf.1 (by decide))).symm⟩ ⟨#[]⟩
+    (.ofNat limit) (handed _ 0 input) ⟨0⟩
     (given _ _ _ before)).honest
   rw [call_before, before_given] at h
   exact ⟨fun p hp => (h.1 p hp).imp fun _ ⟨a, b⟩ => ⟨List.mem_reverse.mpr a, b⟩,

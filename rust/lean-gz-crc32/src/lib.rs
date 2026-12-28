@@ -38,6 +38,6 @@ pub fn update(crc: u32, more: &[u8]) -> u32 {
             core::ptr::null(),
         )
     };
-    let [a, b, c, d, ..] = word.addr().to_le_bytes();
+    let [a, b, c, d, ..] = word.to_le_bytes();
     u32::from_le_bytes([a, b, c, d])
 }
